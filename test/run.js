@@ -3,7 +3,8 @@
 // unknown KVC key, wrong argument type) throws here.   node test/run.js
 "use strict";
 const fs = require("fs"), vm = require("vm"), path = require("path"), assert = require("assert");
-const RAW = fs.readFileSync(path.join(__dirname, "..", "mineland.js"), "utf8");
+const read = f => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+let RAW = read("mineland.js");
 
 // Same rules as quickloader_compiled_script_for_raw_script() in Cyanide.
 function compile(raw, values) {
@@ -156,6 +157,7 @@ const tests = {
     "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 25.545),
     "a missing black view is skipped": () => { const r = ok(world({ noHigh: true }).run({ ...OFF, isHide: "true" })); assert.match(r.log, /no highLevelMagiciansCurtainView/); assert(r.gone[0] && !r.gone[2]); },
     "debug report lands on the clipboard": () => { const r = ok(world().run({ debugReport: "true" })); assert.match(r.clip, /mineland 1[^]*<SBSystemApertureWindow>[^]*all windows/); assert.equal(world().run().clip, null); },
+    "classic starts as the transparent island 20 points up": () => { RAW = read("classic.js"); try { const r = ok(world({ w: 420, h: 912 }).run()); near(r.x, 0); near(r.y, -20); near(r.alpha, 0); assert(r.back); assert.equal(r.live, 0); } finally { RAW = read("mineland.js"); } },
     "no timers are left running": () => assert.equal(world().run({ ...OFF, isILook: "true" }).live, 0),
     "island not running": () => err(world({ noIsland: true }).run(), /not running/),
     "class missing": () => err(world({ noClass: true }).run(), /no Dynamic Island code/),

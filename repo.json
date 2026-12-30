@@ -14,6 +14,19 @@
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "mineland supports iOS 27.0 to 27.3.",
       "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/mineland.js"
+    },
+    {
+      "id": "trustcache.mineland-classic",
+      "name": "mineland Classic",
+      "description": "The first version, preset to a transparent island that shows both cutouts of the iPhone Air while the Lock Screen's lock icon is up. Respring to undo.",
+      "version": "1.0.0",
+      "author": "34306, Duy Tran Khanh",
+      "symbol": "lock.iphone",
+      "minIOS": "27.0",
+      "maxIOS": "27.3",
+      "compatibilityNote": "iOS 27.0–27.3",
+      "unsupportedMessage": "mineland Classic supports iOS 27.0 to 27.3.",
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/classic.js"
     }
   ]
 }

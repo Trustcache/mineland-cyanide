@@ -40,6 +40,11 @@ off and turn on Hide Black Pill, Dynamic Island Transparent and Custom Position.
 To change options, respring, then remove the tweak and install it again; your options are kept. The phone can
 freeze for some seconds while the tweak is applied.
 
+## mineland Classic
+
+The same source also lists **mineland Classic**: the first version, preset to a transparent island moved 20
+points up. On an iPhone Air it shows both cutouts while the lock icon is up. Install one of the two at a time.
+
 ## Undo
 
 Respring. Nothing is written to disk. A respring or restart also means you have to apply the tweak again.
