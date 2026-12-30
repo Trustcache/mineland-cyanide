@@ -13,6 +13,7 @@
 //
 // @param: switch | isEnabled | Enabled | true
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
+// @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Hide Island | false
 // @param: text | testMode | Opacity Test (1, 2 or 3) | 1
@@ -20,7 +21,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "2.2.0";
+    var VERSION = "2.3.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13500;
@@ -152,13 +153,16 @@
     var opt = {
         enabled: typeof isEnabled === "undefined" || on(isEnabled),
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
+        moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         test:    typeof testMode === "undefined" ? 1 : parseInt(testMode, 10) || 1,
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
 
     function wantedOffset() { return !opt.enabled ? 0 : opt.away ? AWAY : opt.onTop ? 0 : BELOW; }
-    function wantedAlpha() { return !opt.enabled ? 1 : opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
+    // Two opacities: while the island is still, and while it moves or changes size.
+    function stillAlpha() { return !opt.enabled || opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
+    function movingAlpha() { return !opt.enabled ? 1 : opt.away ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
 
     // ------------------------------------------------- finding the live island
 
@@ -378,10 +382,11 @@
         }
 
         var problems = [];
-        // Test 2 uses iOS's own background, which also shows while the island is empty.
-        var y = wantedOffset(), own = opt.test === 2;
-        var alpha = !opt.enabled ? 1 : own ? wantedAlpha() : 0;
-        if (!applyTint(opt.enabled && !own ? wantedAlpha() : 0)) problems.push("opacity not changed");
+        // iOS's own background shows while the island moves. Test 2 keeps it while the
+        // island is still too, but then it also shows while the island is empty.
+        var y = wantedOffset(), own = opt.enabled && opt.test === 2, still = stillAlpha();
+        var alpha = own ? still : movingAlpha();
+        if (!applyTint(own ? 0 : still)) problems.push("opacity not changed");
         var moved = 0, pills = 0;
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
@@ -404,7 +409,7 @@
         controllers.forEach(function (controller) { applyContainers(controller, controllerClass); });
         if (timeLeft()) applySiri(scenes);
         else say("no time left for the Siri layer");
-        say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + wantedAlpha().toFixed(2) + ", " + pills + " pill views");
+        say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + still.toFixed(2) + " still, " + alpha.toFixed(2) + " moving" + ", " + pills + " pill views");
 
         if (problems.length) throw new Error(problems.join("; "));
         say("done in " + (Date.now() - startedAt) + " ms");

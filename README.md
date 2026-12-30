@@ -25,9 +25,11 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 | Option | What it does | Default |
 | --- | --- | --- |
 | Enabled | Off puts Apple's island back without a respring | on |
-| Island Opacity | How dark the island's background is, from 0 (clear) to 1 (black) | 0.3 |
+| Island Opacity | How dark the background is while something runs and the island is still, from 0 (clear) to 1 (black). Applies to activities started after installing | 0.3 |
+| Animation Opacity | The same while the island moves or changes size | 0.3 |
 | Island on Top | On: the island stays at Apple's place, around the cutouts. Off: it goes below them. If you changed the island's size with MobileGestalt, icons can end up behind a cutout when this is on | off |
 | Hide Island | Moves the island off the screen. The camera and microphone dot may go with it | off |
+| Opacity Test | 1: normal. 2: uses iOS's own background, which can also show while the island is empty. 3: changes nothing and copies a list of the island's views to the clipboard, for bug reports. It can contain text the island shows | 1 |
 
 **To change an option:** change it, tap **Remove**, then **Install**, and run the queue after each. Your options
 are kept. No respring needed. The phone can freeze for some seconds while the tweak is applied.
