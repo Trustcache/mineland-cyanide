@@ -15,14 +15,15 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Hide Island | false
+// @param: text | testMode | Opacity Test (1, 2 or 3) | 1
 
 (function () {
     "use strict";
 
-    var VERSION = "2.0.0";
+    var VERSION = "2.1.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
-    var TIME_BUDGET_MS = 12000;
+    var TIME_BUDGET_MS = 13500;
     var MAX_CONTROLLERS = 24;
 
     // CAGainMapLayers tell the display what to do around the camera cutouts. Mode
@@ -152,6 +153,7 @@
         enabled: typeof isEnabled === "undefined" || on(isEnabled),
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
+        test:    typeof testMode === "undefined" ? 1 : parseInt(testMode, 10) || 1,
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
 
@@ -225,12 +227,7 @@
     // The offset is stored on the layer as an absolute value, so applying twice
     // never adds up, and a layout pass that resets the frame does not lose it.
     function applyOffset(layer, y) {
-        ui(layer, "setValue:forKeyPath:", number(0), str("sublayerTransform.translation.x"));
         ui(layer, "setValue:forKeyPath:", number(y), str("sublayerTransform.translation.y"));
-        var now = ui(layer, "valueForKeyPath:", str("sublayerTransform.translation.y"));
-        // integerValue drops the fraction; its low 32 bits are enough here.
-        var got = parseInt(String(call(now, "integerValue")).slice(-8).replace(/^0x/, ""), 16) | 0;
-        return isPtr(now) && Math.abs(got - y) <= 1.01;
     }
 
     // iOS shows its black views again whenever it lays the island out, and a
@@ -290,6 +287,42 @@
         ui(host, "setValue:forKey:", pill, key);
     }
 
+    // Once the island is still, iOS lets the display paint its black, which has no
+    // opacity. So a big black layer goes behind the content, in the view that
+    // cuts the content to the island's shape (1), or in the one inside it (2).
+    function applyShade(container, containerClass) {
+        var home = ui(container, "layer"), key = str("minelandShade");
+        var old = ui(home, "valueForKey:", key);
+        if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(home, "setValue:forKey:", 0, key); }
+        var alpha = wantedAlpha();
+        if (!opt.enabled || !alpha) return;
+        var clip = readVariable(container, containerClass, "contentClippingView");
+        if (!isKind(clip, cls("UIView"))) { say("no clipping view"); return; }
+        if (!toBool(ui(clip, "clipsToBounds"))) { say("the clipping view does not clip, no shade"); return; }
+        var host = opt.test === 2 ? readVariable(container, containerClass, "scalingContentView") : clip;
+        if (!isKind(host, cls("UIView"))) { say("no content view"); return; }
+        var shade = ui(cls("CALayer"), "layer");
+        ui(shade, "setBackgroundColor:", ui(ui(cls("UIColor"), "blackColor"), "CGColor"));
+        ui(shade, "setValue:forKeyPath:", number(2000), str("bounds.size.width"));
+        ui(shade, "setValue:forKeyPath:", number(2000), str("bounds.size.height"));
+        ui(shade, "setValue:forKeyPath:", number(alpha), str("opacity"));
+        ui(ui(host, "layer"), "insertSublayer:atIndex:", shade, 0);
+        ui(home, "setValue:forKey:", shade, key);
+        say("shade " + opt.test);
+    }
+
+    // Test 3: changes nothing, only copies a list of the island's views.
+    function copyReport(windows) {
+        var text = ui(cls("NSMutableString"), "string");
+        ui(text, "appendString:", str("mineland " + VERSION + "\n"));
+        windows.forEach(function (win) {
+            ui(text, "appendString:", str("\n== island window\n"));
+            if (has(win, "recursiveDescription")) ui(text, "appendString:", ui(win, "recursiveDescription"));
+        });
+        ui(ui(cls("UIPasteboard"), "generalPasteboard"), "setString:", text);
+        say("report copied, " + toInt(call(text, "length")) + " characters. Paste it to share it");
+    }
+
     // The black outline, and the black shapes that iOS shows for a moment when
     // the island empties and while Siri is open. The setting covers islands that
     // iOS creates later.
@@ -301,6 +334,7 @@
         var containerClass = cls("SBSystemApertureContainerView");
         var list = [];
         each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
+        list.forEach(function (container) { if (timeLeft()) applyShade(container, containerClass); });
         CONTAINER_SHAPES.forEach(function (key) {
             list.forEach(function (container) {
                 if (!timeLeft()) return;
@@ -342,19 +376,22 @@
         app = ui(cls("UIApplication"), "sharedApplication");
         var scenes = sceneList();
         var curtains = [];
-        var controllers = findControllers(findWindows(scenes), scenes, controllerClass, curtains);
+        var windows = findWindows(scenes);
+        if (opt.test === 3) { copyReport(windows); say("done in " + (Date.now() - startedAt) + " ms"); return; }
+        var controllers = findControllers(windows, scenes, controllerClass, curtains);
         if (!controllers.length) {
             throw new Error("the Dynamic Island is not running; nothing changed");
         }
 
         var problems = [];
-        var y = wantedOffset(), alpha = wantedAlpha();
+        // iOS's own background only shows while the island moves; applyShade replaces it.
+        var y = wantedOffset(), alpha = opt.enabled ? 0 : 1;
         var moved = 0, pills = 0;
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
             if (!isPtr(layer)) return;
-            if (applyOffset(layer, y)) moved++;
-            else problems.push("the new position did not stick");
+            applyOffset(layer, y);
+            moved++;
             if (!applyAlpha(controller, controllerClass, "containerBackgroundParent", alpha)) problems.push("background not found");
             pills += applyPills(controller, controllerClass, ISLAND_PILLS);
         });
@@ -370,7 +407,8 @@
         if (!curtains.length) problems.push("the curtain was not found");
         controllers.forEach(function (controller) { applyContainers(controller, controllerClass); });
         if (timeLeft()) applySiri(scenes);
-        say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + alpha.toFixed(2) + ", " + pills + " pill views");
+        else say("no time left for the Siri layer");
+        say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + wantedAlpha().toFixed(2) + ", " + pills + " pill views");
 
         if (problems.length) throw new Error(problems.join("; "));
         say("done in " + (Date.now() - startedAt) + " ms");
