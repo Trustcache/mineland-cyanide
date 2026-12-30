@@ -8,28 +8,28 @@
 // objects and changes the same properties once. Nothing is written to disk: a
 // respring undoes everything.
 //
-// Options. The first two are presets: each one ignores every option below it.
-// @param: switch | isUseDefault | Default Settings (ignores all below) | true
-// @param: switch | isILook | "i" Look (uses only the 4 below) | false
-// @param: switch | islandOnTop | "i" Look: Island Around the Cutouts (off = below) | true
-// @param: switch | siriLook | "i" Look: Also During Siri (experimental) | true
-// @param: text | cutoutMethod | Cutout Method (9 works on iPhone Air) | 9
-// @param: switch | hideIsland | "i" Look: Hide Island Completely | false
-// @param: switch | isHide | Hide Black Pill when not used | false
+// Options. Default Settings ignores all others; "i" Look uses only the "i" ones.
+// @param: switch | isUseDefault | Default Settings | true
+// @param: switch | isILook | "i" Look | false
+// @param: switch | islandOnTop | "i": Island on Top | false
+// @param: switch | hideIsland | "i": Hide Island | false
+// @param: switch | siriLook | "i": Keep in Siri | true
+// @param: text | cutoutMethod | "i": Method | 9
+// @param: switch | isHide | Hide Black Pill | false
+// @param: switch | isTransparent | Transparent | false
+// @param: switch | isCustomAlpha | Custom Opacity | false
+// @param: slider | valueAlpha | Opacity | 0.60 | 0.0-1.0
 // @param: switch | isCustomPosition | Custom Position | false
-// @param: text | valueX | Offset X (points) | 0
-// @param: text | valueY | Offset Y (points) | 20
-// @param: switch | isScalePosition | Position by Screen Size | false
-// @param: text | percent | Screen Size Factor | 0.065
-// @param: switch | isCustomAlpha | Custom Alpha | false
-// @param: slider | valueAlpha | Alpha | 0.60 | 0.0-1.0
-// @param: switch | isTransparent | Dynamic Island Transparent | false
-// @param: switch | debugReport | Copy Debug Report (then paste it) | false
+// @param: text | valueX | Position X | 0
+// @param: text | valueY | Position Y | 20
+// @param: switch | isScalePosition | Auto Position | false
+// @param: text | percent | Auto Position Factor | 0.065
+// @param: switch | debugReport | Debug Report | false
 
 (function () {
     "use strict";
 
-    var VERSION = "1.7.0";
+    var VERSION = "1.8.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 12000;
@@ -174,7 +174,7 @@
         none.method = METHOD;
         if (typeof isILook !== "undefined" && on(isILook)) {
             none.iLook = true;
-            none.onTop = typeof islandOnTop === "undefined" || on(islandOnTop);
+            none.onTop = typeof islandOnTop !== "undefined" && on(islandOnTop);
             none.siri = typeof siriLook === "undefined" || on(siriLook);
             none.away = typeof hideIsland !== "undefined" && on(hideIsland);
             none.hide = true;
@@ -204,8 +204,8 @@
         if (opt.iLook) return { x: 0, y: opt.away ? I_LOOK_AWAY : opt.onTop ? 0 : I_LOOK_BELOW, why: "\"i\" look" };
         if (opt.customPos) {
             return {
-                x: parseNumber(opt.x, 0, -500, 500, "Offset X"),
-                y: parseNumber(opt.y, 20, -1000, 1000, "Offset Y"),
+                x: parseNumber(opt.x, 0, -500, 500, "Position X"),
+                y: parseNumber(opt.y, 20, -1000, 1000, "Position Y"),
                 why: "custom position"
             };
         }
@@ -311,6 +311,20 @@
         if (!isKind(background, cls("UIView"))) return false;
         ui(background, "setValue:forKey:", number(alpha), str("alpha"));
         return true;
+    }
+
+    // While Siri is open, iOS draws the island's background in a second place.
+    function applyRaisedAlpha(curtains, alpha) {
+        var curtainClass = cls("SBSystemApertureCurtainViewController");
+        curtains.forEach(function (curtain) {
+            var background = readVariable(curtain, curtainClass, "highLevelBackgroundParent");
+            if (!isKind(background, cls("UIView"))) { say("no raised background"); return; }
+            ui(background, "setValue:forKey:", number(alpha), str("alpha"));
+            var layer = ui(background, "layer");
+            if (alpha === 0) ui(layer, "addAnimation:forKey:", hideAnimation(), str("mineland.hide"));
+            else ui(layer, "removeAnimationForKey:", str("mineland.hide"));
+            say("raised background alpha: " + alpha.toFixed(2));
+        });
     }
 
     // iOS shows its black views again whenever it lays the island out, and a
@@ -549,6 +563,7 @@
         });
         if (!moved && !problems.length) problems.push("the island's view is not loaded yet, apply again");
 
+        applyRaisedAlpha(curtains, alpha);
         var black = applyHide(controllers, curtains, controllerClass);
         if (opt.iLook && !opt.away) removeBorders(controllers, controllerClass);
         if (timeLeft()) applySiri(scenes);
