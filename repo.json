@@ -1,0 +1,19 @@
+{
+  "repoName": "mineland for Cyanide",
+  "author": "Trustcache",
+  "tweaks": [
+    {
+      "id": "trustcache.mineland",
+      "name": "mineland",
+      "description": "Lowers the Dynamic Island, hides its black pill or makes it transparent. For iPhones with a notch that have Dynamic Island turned on. Respring to undo.",
+      "version": "1.0.0",
+      "author": "34306, Duy Tran Khanh",
+      "symbol": "platter.filled.top.iphone",
+      "minIOS": "17.0",
+      "maxIOS": "27.3",
+      "compatibilityNote": "iOS 17.0–27.3",
+      "unsupportedMessage": "mineland supports iOS 17.0 to 27.3.",
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/mineland.js"
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+// Runs mineland.js against a strict fake SpringBoard. Any message the real
+// SpringBoard would crash on (unknown selector, UIKit off the main thread,
+// unknown KVC key, wrong argument type) throws here.   node test/run.js
+"use strict";
+const fs = require("fs"), vm = require("vm"), path = require("path"), assert = require("assert");
+const RAW = fs.readFileSync(path.join(__dirname, "..", "mineland.js"), "utf8");
+
+// Same rules as quickloader_compiled_script_for_raw_script() in Cyanide.
+function compile(raw, values) {
+    let out = "";
+    for (const line of raw.split("\n")) {
+        if (!line.includes("@param:")) continue;
+        const p = line.split("|"); if (p.length < 4) continue;
+        const type = p[0].split("@param:")[1].trim(), name = p[1].trim(), def = p[3].trim();
+        assert(/^[A-Za-z_$][\w$]*$/.test(name), "bad parameter " + name);
+        const v = name in values ? String(values[name]) : def;
+        if (type === "switch") out += `var ${name} = ${/^[YyTt1-9]/.test(v)};\n`;
+        else if (type === "text") out += `var ${name} = ${JSON.stringify(v)};\n`;
+        else if (type === "slider") out += `var ${name} = ${parseFloat(v) || 0};\n`;
+        else assert.fail("unknown type " + type);
+    }
+    return out + raw;
+}
+
+class Crash extends Error {}
+function world(o = {}) {
+    let next = 0x100004000; const objs = new Map(), sels = new Set(), stats = { rt: 0 }, logs = [];
+    const classes = {};
+    const add = x => { x.ptr = "0x" + (next += 0x40).toString(16); objs.set(x.ptr, x); return x; };
+    const cls = (name, sup) => classes[name] = add({ cls: "Class", name, sup: classes[sup] });
+    cls("NSObject");
+    for (const n of ["NSArray", "NSSet", "NSString", "NSNumber", "UIApplication", "UIDevice", "UIView", "UIViewController", "UIScene", "CALayer", "SBSystemApertureController"]) cls(n, "NSObject");
+    cls("NSDecimalNumber", "NSNumber"); cls("UIWindow", "UIView"); cls("SBSystemApertureWindow", "UIWindow");
+    cls("SBSystemApertureWindowScene", "UIScene"); cls("SBSystemApertureCurtainWindowScene", "UIScene");
+    cls("Shim", "UIViewController"); cls("SBSystemApertureCurtainViewController", "UIViewController");
+    if (!o.noClass) cls("SBSystemApertureViewController", "UIViewController");
+    cls("_SBGainMapView", "UIView");
+    const kind = (x, c) => { for (let k = classes[x.cls]; k; k = k.sup) if (k === c) return true; return false; };
+    const arr = a => add({ cls: "NSArray", a }), string = s => add({ cls: "NSString", s }), num = n => add({ cls: "NSNumber", n });
+    const layer = (w = 393, h = 852) => add({ cls: "CALayer", kp: { "sublayerTransform.translation.x": 0, "sublayerTransform.translation.y": 0, "bounds.size.width": w, "bounds.size.height": h } });
+    const view = (c, subs = [], x = {}) => add({ cls: c, subs, hidden: false, tag: 0, alpha: 1, layer: layer(o.w, o.h), ...x });
+    const vc = (c, v, kids = [], iv = {}) => add({ cls: c, view: v, kids, iv });
+    const win = (root, subs) => view("SBSystemApertureWindow", subs, { root });
+
+    const pill = view("_SBGainMapView"), curtainPill = view("_SBGainMapView"), nativeHidden = view("_SBGainMapView", [], { hidden: true });
+    const bg = view("UIView", [view("UIView", [pill, nativeHidden])]);
+    const main = view("UIView", [bg, view("UIView", Array.from({ length: o.extra || 20 }, () => view("UIView")))]);
+    const ap = o.noClass ? null : vc("SBSystemApertureViewController", main, [], { containerBackgroundParent: bg });
+    const shim = vc("Shim", view("UIView", [main]), ap && !o.detached ? [ap] : []);
+    const curtain = vc("SBSystemApertureCurtainViewController", view("UIView", [curtainPill]));
+    const owner = add({ cls: "SBSystemApertureController", iv: { systemApertureViewController: ap } });
+    const scenes = o.noIsland ? [] : [
+        add({ cls: "SBSystemApertureWindowScene", windows: [win(shim, [shim.view])], owner: o.sceneOwner ? owner : null }),
+        add({ cls: "SBSystemApertureCurtainWindowScene", windows: [win(curtain, [curtain.view])] })];
+    scenes.unshift(add({ cls: "UIScene", windows: [view("UIWindow")] }));
+    const app = add({ cls: "UIApplication", scenes, owner: o.detached && !o.sceneOwner ? owner : null });
+    const device = add({ cls: "UIDevice" });
+
+    const get = p => { if (p === "0x0") return null; const x = objs.get(p); if (!x) throw new Crash("bad pointer " + p); return x; };
+    const P = x => x ? x.ptr : "0x0", B = b => "0xdeadbeef000000" + (b ? "01" : "00"); // garbage above the BOOL
+    const I = n => "0x" + BigInt.asUintN(64, BigInt(Math.trunc(n))).toString(16);
+    const arg = (p, c) => { const x = get(p); if (!x || !kind(x, classes[c])) throw new Crash("argument is not " + c); return x; };
+    const kvc = (x, k) => { const r = x.kp && x.kp[k]; if (r === undefined) throw new Crash("NSUnknownKeyException " + k); return P(num(r)); };
+    // [class, selector, main thread needed, implementation]
+    const T = [
+        ["NSObject", "isKindOfClass:", 0, (x, c) => B(kind(x, arg0(c)))], ["NSObject", "release", 0, x => { if (x.freed) throw new Crash("over-release"); x.freed = 1; return "0x0"; }],
+        ["NSArray", "count", 0, x => I(x.a.length)], ["NSArray", "objectAtIndex:", 0, (x, i) => { i = Number(i); if (!(i in x.a)) throw new Crash("NSRangeException"); return P(x.a[i]); }],
+        ["NSArray", "valueForKeyPath:", 1, (x, k) => { assert.equal(arg(k, "NSString").s, "@unionOfArrays.subviews"); return P(arr(x.a.flatMap(v => v.subs))); }],
+        ["NSSet", "allObjects", 1, x => P(arr(x.a))],
+        ["NSString", "integerValue", 0, x => I(parseInt(x.s) || 0)], ["NSNumber", "integerValue", 0, x => I(x.n)],
+        ["NSDecimalNumber", "valueForKey:", 0, (x, k) => { assert.equal(arg(k, "NSString").s, "doubleValue"); return P(num(x.n)); }],
+        ["UIApplication", "connectedScenes", 1, x => P(add({ cls: "NSSet", a: x.scenes }))],
+        ["UIApplication", "systemApertureControllerForMainDisplay", 1, x => P(x.owner)],
+        ["UIDevice", "systemVersion", 1, () => P(string(o.ios || "27.2.1"))],
+        ["UIScene", "windows", 1, x => P(arr(x.windows))], ["UIScene", "systemApertureController", 1, x => P(x.owner)],
+        ["UIWindow", "rootViewController", 1, x => P(x.root)], ["UIView", "subviews", 1, x => P(arr(x.subs))], ["UIView", "layer", 1, x => P(x.layer)],
+        ["UIView", "isHidden", 1, x => B(x.hidden)], ["UIView", "tag", 1, x => I(x.tag)],
+        ["UIView", "setHidden:", 1, (x, v) => { x.hidden = !!Number(v); return "0x0"; }], ["UIView", "setTag:", 1, (x, v) => { x.tag = Number(v); return "0x0"; }],
+        ["UIView", "setValue:forKey:", 1, (x, v, k) => { assert.equal(arg(k, "NSString").s, "alpha"); x.alpha = arg(v, "NSNumber").n; return "0x0"; }],
+        ["UIViewController", "viewIfLoaded", 1, x => o.notLoaded ? "0x0" : P(x.view)], ["UIViewController", "childViewControllers", 1, x => P(arr(x.kids))],
+        ["UIViewController", "valueForKey:", 1, ivar], ["SBSystemApertureController", "valueForKey:", 1, ivar],
+        ["CALayer", "valueForKeyPath:", 1, (x, k) => kvc(x, arg(k, "NSString").s)],
+        ["CALayer", "setValue:forKeyPath:", 1, (x, v, k) => { const s = arg(k, "NSString").s; kvc(x, s); x.kp[s] = arg(v, "NSNumber").n; return "0x0"; }],
+    ];
+    const C = { "UIApplication sharedApplication": () => P(app), "UIDevice currentDevice": () => P(device),
+        "NSDecimalNumber decimalNumberWithString:": s => { s = arg(s, "NSString").s; assert(/^-?\d+\.\d{4}$/.test(s), s); return P(add({ cls: "NSDecimalNumber", n: parseFloat(s) })); } };
+    function arg0(p) { const x = get(p); if (!x || x.cls !== "Class") throw new Crash("not a class"); return x; }
+    function ivar(x, k) { const s = arg(k, "NSString").s; if (!x.iv || !(s in x.iv)) throw new Crash("NSUnknownKeyException " + s); return P(x.iv[s]); }
+    const find = (x, s) => T.find(t => t[1] === s && kind(x, classes[t[0]]));
+    function send(isMain, p, s, a, b) {
+        assert.equal(typeof p, "string"); const x = get(p);
+        const isNew = !sels.has(isMain + s + (x && x.cls)); sels.add(isMain + s + (x && x.cls));
+        stats.rt += isMain ? (isNew ? 24 : 8) : (isNew ? 4 : 1);
+        if (!x) return "0x0";
+        if (x.freed) throw new Crash("message to freed " + x.s);
+        if (x.cls === "Class") {
+            if (s === "accessInstanceVariablesDirectly") return B(true);
+            const f = C[x.name + " " + s]; if (!f) throw new Crash("+[" + x.name + " " + s + "]"); return f(a, b);
+        }
+        const t = find(x, s); if (!t) throw new Crash("-[" + x.cls + " " + s + "]");
+        if (t[2] && !isMain) throw new Crash("UIKit off the main thread: " + s);
+        return t[3](x, a, b);
+    }
+    const run = (values = {}) => {
+        logs.length = 0; stats.rt = 0; sels.clear();
+        const strings = [];
+        const box = { log: m => logs.push(m), r_class: n => { stats.rt += 3; return P(classes[n]); },
+            r_nsstr: s => { stats.rt += 5; const x = string(s); strings.push(x); return x.ptr; },
+            r_responds: (p, s) => { stats.rt += 3; const x = get(p); return x && find(x, s) ? 1 : 0; },
+            r_msg2: (p, s, a = 0, b = 0) => send(0, p, s, a, b), r_msg2_main: (p, s, a = 0, b = 0) => send(1, p, s, a, b) };
+        if (o.slow) { let t = 0; box.Date = { now: () => t += o.slow }; }
+        vm.runInNewContext(compile(RAW, values), box);
+        assert(strings.every(s => s.freed), "leaked strings");
+        return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
+            pills: [pill.hidden, curtainPill.hidden, nativeHidden.hidden], log: logs.join("\n"), rt: stats.rt };
+    };
+    return { run };
+}
+
+const near = (a, b) => assert(Math.abs(a - b) < 0.001, a + " != " + b);
+const ok = r => { assert.match(r.log, /done in/); assert.doesNotMatch(r.log, /ERROR/); return r; };
+const err = (r, re) => { assert.match(r.log, re); assert.doesNotMatch(r.log, /done in/); return r; };
+const OFF = { isUseDefault: "false" };
+const tests = {
+    "default setup moves down 6.5 % of the width": () => { const r = ok(world().run()); near(r.y, 25.545); near(r.x, 0); near(r.alpha, 1); assert.deepEqual(r.pills, [false, false, true]); },
+    "applying twice does not add up": () => { const w = world(); w.run(); near(ok(w.run()).y, 25.545); },
+    "landscape still uses the portrait width": () => near(ok(world({ w: 852, h: 393 }).run()).y, 25.545),
+    "custom position, negative and comma decimals": () => { const r = ok(world().run({ ...OFF, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); },
+    "scale by factor": () => near(ok(world().run({ ...OFF, isScalePosition: "true", percent: "0.1" })).y, 39.3),
+    "default wins over custom, and says so": () => { const r = ok(world().run({ isCustomPosition: "true", valueY: "99" })); near(r.y, 25.545); assert.match(r.log, /NOTE/); },
+    "custom wins over scale": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", isScalePosition: "true" })).y, 20),
+    "bad and empty text fall back": () => { for (const v of ["", "abc", "1e9", "--4"]) near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: v })).y, 20); },
+    "zero stays zero": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: "0" })).y, 0),
+    "transparent, custom alpha, custom wins": () => { near(world().run({ isTransparent: "true" }).alpha, 0); near(world().run({ isCustomAlpha: "true", valueAlpha: "0.30" }).alpha, 0.3); near(world().run({ isCustomAlpha: "true", isTransparent: "true" }).alpha, 0.6); },
+    "hide, hide again, show again": () => { const w = world(); assert.deepEqual(ok(w.run({ isHide: "true" })).pills, [true, true, true]); assert.deepEqual(ok(w.run({ isHide: "true" })).pills, [true, true, true]); assert.deepEqual(ok(w.run()).pills, [false, false, true]); },
+    "everything off restores Apple's look": () => { const w = world(); w.run({ isHide: "true", isTransparent: "true" }); const r = ok(w.run(OFF)); near(r.y, 0); near(r.alpha, 1); assert.deepEqual(r.pills, [false, false, true]); },
+    "fallback through SpringBoard": () => near(ok(world({ detached: true }).run()).y, 25.545),
+    "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 25.545),
+    "island not running": () => err(world({ noIsland: true }).run(), /not running/),
+    "class missing": () => err(world({ noClass: true }).run(), /no Dynamic Island code/),
+    "unchecked iOS version": () => { err(world({ ios: "28.0" }).run(), /not checked on iOS 28/); err(world({ ios: "16.5" }).run(), /not checked/); },
+    "view not loaded": () => err(world({ notLoaded: true }).run(), /not loaded yet/),
+    "huge view tree is cut short": () => err(world({ extra: 900 }).run({ isHide: "true" }), /cut short/),
+    "slow phone stops before the 15 s limit": () => err(world({ slow: 700 }).run({ isHide: "true" }), /ERROR/),
+    "cost": () => { const r = ok(world({ extra: 60 }).run({ isHide: "true", isTransparent: "true" })); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 11); },
+};
+let bad = 0;
+for (const [name, fn] of Object.entries(tests)) { try { fn(); console.log("ok    " + name); } catch (e) { bad++; console.log("FAIL  " + name + "\n      " + (e.stack || e)); } }
+console.log(bad ? bad + " failed" : Object.keys(tests).length + " passed");
+process.exit(bad ? 1 : 0);

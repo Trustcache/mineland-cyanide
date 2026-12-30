@@ -1,0 +1,30 @@
+name: Test
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m json.tool repo.json
+      - run: node test/run.js
+  springboard:
+    name: Real SpringBoard (iOS ${{ matrix.os }} simulator)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ["27.0", "27.2"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash test/sim/run.sh "${{ matrix.os }}" "iPhone 17"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-${{ matrix.os }}
+          path: out
