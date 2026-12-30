@@ -11,7 +11,7 @@
 // Options. The first two are presets: each one ignores every option below it.
 // @param: switch | isUseDefault | Default Settings (ignores all below) | true
 // @param: switch | isILook | "i" Look (uses only the 2 below) | false
-// @param: text | cutoutMethod | Cutout Method (try 8, 9, 10) | 8
+// @param: text | cutoutMethod | Cutout Method (9 works on iPhone Air) | 9
 // @param: switch | hideIsland | "i" Look: Hide Island Completely | false
 // @param: switch | isHide | Hide Black Pill when not used | false
 // @param: switch | isCustomPosition | Custom Position | false
@@ -27,7 +27,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.6.0";
+    var VERSION = "1.6.1";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
@@ -147,8 +147,8 @@
 
     function on(value) { return value === true || value === "true"; }
 
-    var METHOD = (typeof cutoutMethod === "undefined") ? 8 : parseInt(cutoutMethod, 10);
-    if (!(METHOD >= 1 && METHOD <= 10)) METHOD = 8;
+    var METHOD = (typeof cutoutMethod === "undefined") ? 9 : parseInt(cutoutMethod, 10);
+    if (!(METHOD >= 1 && METHOD <= 10)) METHOD = 9;
 
     // The presets come first and use none of the other options, so nothing set
     // earlier can mix with them.
@@ -300,14 +300,17 @@
     // iOS shows its black views again whenever it lays the island out, and a
     // script cannot hook that. So nothing that iOS sets itself is changed:
     // the contents are shifted off the screen the same way the island is moved,
-    // and an animation that never ends keeps the view hidden as well.
+    // and a finished animation whose value stays keeps the view hidden as well.
     function hideAnimation() {
         var anim = ui(r_class("CABasicAnimation"), "animationWithKeyPath:", str("hidden"));
         if (!isPtr(anim)) return "0x0";
         var yes = number(1);
         ui(anim, "setFromValue:", yes);
         ui(anim, "setToValue:", yes);
-        ui(anim, "setValue:forKey:", number(1000000), str("duration"));
+        // Over at once, but its last value stays. An animation that keeps running
+        // could make the system redraw all the time and cost battery.
+        ui(anim, "setValue:forKey:", number(0.01), str("duration"));
+        ui(anim, "setFillMode:", str("forwards"));
         ui(anim, "setRemovedOnCompletion:", 0);
         return anim;
     }
