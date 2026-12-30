@@ -13,7 +13,7 @@
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "mineland supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/mineland.js"
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/7ded72d216d521c0d9c2403d2831b74563b9e1c2/mineland.js"
     },
     {
       "id": "trustcache.mineland-classic",
@@ -26,7 +26,7 @@
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "mineland Classic supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/classic.js"
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/53800171bba303cea910a43005e2b098a3aca539/classic.js"
     }
   ]
 }
