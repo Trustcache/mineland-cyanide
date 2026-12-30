@@ -1,32 +1,42 @@
 #!/bin/bash
+# Reads iOS code from the simulator's files. Nothing is booted.
 set -uo pipefail
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; W="$(mktemp -d)"; sudo DevToolsSecurity -enable >/dev/null 2>&1
-xcrun clang -arch arm64 -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -mios-simulator-version-min=17.0 -fobjc-arc -dynamiclib -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$W/look.dylib" "$ROOT/test/inspect/Look.m" || exit 1
-codesign -s - -f "$W/look.dylib"
-U="$(xcrun simctl create look 'iPhone Air' com.apple.CoreSimulator.SimRuntime.iOS-27-2)"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
-xcrun simctl spawn "$U" launchctl setenv LOOK_OUT "$W/look.txt"; xcrun simctl spawn "$U" launchctl setenv DYLD_INSERT_LIBRARIES "$W/look.dylib"
-xcrun simctl spawn "$U" launchctl stop com.apple.SpringBoard
-for _ in $(seq 1 120); do grep -q "LOOK END" "$W/look.txt" 2>/dev/null && break; sleep 1; done
-cat "$W/look.txt"
-PID="$(pgrep -x SpringBoard | head -1)"; echo "pid $PID"
+W="$(mktemp -d)"
+ROOT="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["runtimeRoot"] for r in json.load(sys.stdin)["runtimes"] if r["identifier"].endswith("iOS-27-2")][0])')"
+echo "root $ROOT"
 cat > "$W/dis.py" <<'P'
-import lldb, re
-def run(debugger, *_):
-    t = debugger.GetSelectedTarget()
-    want = re.compile(r'^[-+]\[(SBRecordingIndicatorViewController|SBSystemApertureController|SBSystemApertureCurtainViewController|SBSystemApertureViewController|_SBGainMapView|SBGainMapSubstituteView|_SBSystemApertureGainMapView|_SBSystemApertureMagiciansCurtainView|SBSystemApertureContainerView)[ (]')
-    key = re.compile(r'GainMap|enderMode|gainMap|Curtain|curtain|Substitute|efeat')
-    for m in t.module_iter():
-        if m.file.basename != 'SpringBoard': continue
-        for s in m:
-            n = s.GetName() or ''
-            if not want.match(n): continue
-            ins = s.GetInstructions(t); lines = []
-            for i in ins:
-                c = i.GetComment(t) or ''; op = '%s %s' % (i.GetMnemonic(t), i.GetOperands(t))
-                if i.GetMnemonic(t) in ('bl', 'b', 'cbz', 'cbnz', 'tbz', 'tbnz', 'b.eq', 'b.ne', 'fmov', 'ret') or c: lines.append('%s ; %s' % (op, c))
-            text = '\n'.join(lines)
-            if re.search(r'GainMap|enderMode|efeat|Substitute', text + n):
-                print('FUNC ' + n)
-                for l in lines[:120]: print('DIS   ' + l[:190])
+import lldb, re, os
+KEY = re.compile(r'axLimitedSize|imitedSizeSupport|aximumNumberOfElements|inimumNumberOfContainers|contentBorderEnabled(?!ForC|ForM)|limitedSizeCompactIntra')
+NAME = re.compile(r'SystemApertureSettings setDefaultValues|imitedSize|aximumNumberOfElements|minimumSensorRegionFrame|_updateContentBorder|ontentBorder')
+def dump(t, s, whole):
+    out = ['FUNC ' + (s.GetName() or '')]
+    for i in s.GetInstructions(t):
+        out.append('DIS %s %s ; %s' % (i.GetMnemonic(t), i.GetOperands(t), i.GetComment(t) or ''))
+    print('\n'.join(l[:200] for l in out[:whole]))
+def run(path):
+    d = lldb.debugger; e = lldb.SBError(); t = d.CreateTarget(path, 'arm64-apple-ios-simulator', None, False, e)
+    print('TARGET', path, e, t.IsValid())
+    m = t.GetModuleAtIndex(0); print('SYMS', m.GetNumSymbols()); done = 0
+    for s in m:
+        if s.GetType() != lldb.eSymbolTypeCode: continue
+        n = s.GetName() or ''
+        if n.startswith('objc_msgSend$'): continue
+        size = s.GetEndAddress().GetFileAddress() - s.GetStartAddress().GetFileAddress()
+        if 'setDefaultValues' in n and 'SystemApertureSettings' in n: dump(t, s, 900); continue
+        if 'perture' not in n and 'SAUI' not in n and 'Jindo' not in n and 'RecordingIndicator' not in n: continue
+        if '+[SBSystemApertureSettings' in n or size > 40000: continue
+        text = '\n'.join('%s %s ; %s' % (i.GetMnemonic(t), i.GetOperands(t), i.GetComment(t) or '') for i in s.GetInstructions(t))
+        if NAME.search(n) or KEY.search(text) or '0x4059, lsl #48' in text or '#0x4059000000000000' in text:
+            done += 1
+            if size < 9000: dump(t, s, 420)
+            else:
+                L = text.split('\n'); print('BIG ' + n, size); keep = set()
+                for k, l in enumerate(L):
+                    if KEY.search(l) or '0x4059' in l: keep.update(range(max(0, k - 14), k + 22))
+                for k in sorted(keep): print('DIS', k, L[k][:190])
+    print('DONE', done)
 P
-lldb -p "$PID" --batch -o "command script import $W/dis.py" -o "script import dis; dis.run(lldb.debugger)" -o detach 2>&1 | grep -E "^(FUNC|DIS|error)" | head -1800
+for F in System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard System/Library/PrivateFrameworks/SystemApertureUI.framework/SystemApertureUI; do
+  ls -la "$ROOT/$F"
+  lldb --batch -o "command script import $W/dis.py" -o "script import dis; dis.run('$ROOT/$F')" 2>&1 | grep -vE "^\(lldb\)" | head -6000
+done
