@@ -87,13 +87,16 @@ static NSString *compile(NSString *raw, NSDictionary<NSString *, NSString *> *va
     return s;
 }
 
-static NSString *runScript(NSDictionary *values) {
+static NSString *runScript(NSDictionary *prefs) {
     NSString *path = [gDir stringByAppendingPathComponent:@"mineland.js"];
     NSString *raw = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     NSMutableString *log = [NSMutableString string];
     JSContext *c = [JSContext new];
     c.exceptionHandler = ^(JSContext *x, JSValue *e) { [log appendFormat:@"JS EXCEPTION %@\n", e]; };
     c[@"log"] = ^(NSString *m) { [log appendFormat:@"%@\n", m]; out(m); };
+    c[@"r_pref_str"] = ^NSString *(NSString *key) { return prefs[key] ?: @""; };
+    c[@"setInterval"] = ^NSNumber *(JSValue *f, JSValue *ms) { return @1; };
+    c[@"clearInterval"] = ^(JSValue *timer) {};
     c[@"r_class"] = ^NSString *(NSString *n) {
         return hex((uint64_t)(__bridge void *)objc_getClass(n.UTF8String));
     };
@@ -117,7 +120,7 @@ static NSString *runScript(NSDictionary *values) {
         for (NSUInteger i = 2; i < a.count && i < 6; i++) x[i - 2] = u64(a[i]);
         return hex(sendMain(u64(a[0]), [a[1] toString], x));
     };
-    [c evaluateScript:compile(raw, values)];
+    [c evaluateScript:compile(raw, prefs)];
     return log;
 }
 
@@ -233,7 +236,8 @@ static void runAll(void) {
              @{@"isUseDefault": @"false", @"isScalePosition": @"true", @"percent": @"0.2",
                @"isCustomAlpha": @"true", @"valueAlpha": @"0.30"},
              0, w * 0.2, 0.3, NO);
-    scenario(@"6-all-off", @{@"isUseDefault": @"false"}, 0, 0, 1, NO);
+    scenario(@"6-i-look", @{@"isILook": @"true"}, 0, 44, 1, YES);
+    scenario(@"7-all-off", @{@"isUseDefault": @"false"}, 0, 0, 1, NO);
     onMain(^{ check(hiddenPills() == hiddenBefore, @"pill views are back to how iOS had them"); });
 }
 

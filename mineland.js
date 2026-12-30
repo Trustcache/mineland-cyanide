@@ -8,7 +8,9 @@
 // objects and changes the same properties once. Nothing is written to disk: a
 // respring undoes everything.
 //
-// Options (same names as in the original's settings page):
+// Options. The first two are new, the rest are the original's:
+// @param: switch | liveSettings | Live Settings (keeps Cyanide running) | true
+// @param: switch | isILook | "i" Look (show both cutouts) | false
 // @param: switch | isUseDefault | Use Default Setup (off = custom) | true
 // @param: switch | isHide | Hide Black Pill when not used | false
 // @param: switch | isCustomPosition | Custom Position | false
@@ -23,7 +25,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.0.1";
+    var VERSION = "1.1.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
@@ -32,6 +34,11 @@
     var MAX_CONTROLLERS = 24;
     // Marks the views this script hid, so only those are shown again.
     var HIDDEN_TAG = 34306;
+
+    // "i" look: the cutouts of the iPhone Air end about 57 points from the top
+    // and the island starts at 20, so 44 puts it clear below them.
+    var I_LOOK_OFFSET = 44;
+    var LIVE_CHECK_MS = 1000;
 
     var startedAt = Date.now();
 
@@ -126,18 +133,42 @@
 
     // ---------------------------------------------------------------- options
 
-    var opt = {
-        useDefault:  typeof isUseDefault !== "undefined" ? !!isUseDefault : true,
-        hide:        typeof isHide !== "undefined" ? !!isHide : false,
-        customPos:   typeof isCustomPosition !== "undefined" ? !!isCustomPosition : false,
-        x:           typeof valueX !== "undefined" ? valueX : "0",
-        y:           typeof valueY !== "undefined" ? valueY : "20",
-        scalePos:    typeof isScalePosition !== "undefined" ? !!isScalePosition : false,
-        percent:     typeof percent !== "undefined" ? percent : "0.065",
-        customAlpha: typeof isCustomAlpha !== "undefined" ? !!isCustomAlpha : false,
-        alpha:       typeof valueAlpha !== "undefined" ? valueAlpha : 0.6,
-        transparent: typeof isTransparent !== "undefined" ? !!isTransparent : false
+    // Read from Cyanide's saved settings, not from the variables it injects:
+    // those are fixed when the script starts, these follow every change.
+    var DEFAULTS = {
+        liveSettings: "true", isILook: "false", isUseDefault: "true", isHide: "false",
+        isCustomPosition: "false", valueX: "0", valueY: "20", isScalePosition: "false",
+        percent: "0.065", isCustomAlpha: "false", valueAlpha: "0.60", isTransparent: "false"
     };
+    var opt = null;
+
+    function readSettings() {
+        var values = {};
+        for (var key in DEFAULTS) {
+            var text = String(r_pref_str(key) || "").trim();
+            values[key] = text === "" ? DEFAULTS[key] : text;
+        }
+        return values;
+    }
+
+    function useSettings(values) {
+        function on(key) { return /^(true|yes|1)$/i.test(values[key]); }
+        var iLook = on("isILook");
+        opt = {
+            live:        on("liveSettings"),
+            iLook:       iLook,
+            useDefault:  on("isUseDefault") && !iLook,
+            hide:        on("isHide") || iLook,
+            customPos:   on("isCustomPosition"),
+            x:           values.valueX,
+            y:           values.valueY,
+            scalePos:    on("isScalePosition") && !iLook,
+            percent:     values.percent,
+            customAlpha: on("isCustomAlpha"),
+            alpha:       values.valueAlpha,
+            transparent: on("isTransparent")
+        };
+    }
 
     // Same precedence as the original: default setup, custom position, scale.
     function wantedOffset(screenWidth) {
@@ -149,6 +180,7 @@
                 why: "custom position"
             };
         }
+        if (opt.iLook) return { x: 0, y: I_LOOK_OFFSET, why: "\"i\" look" };
         if (opt.scalePos) {
             var p = parseNumber(opt.percent, 0.065, -1, 1, "Screen size factor");
             return { x: 0, y: screenWidth * p, why: "screen size x " + p };
@@ -289,8 +321,6 @@
     // -------------------------------------------------------------------- run
 
     function run() {
-        say("v" + VERSION + " starting");
-
         var controllerClass = r_class("SBSystemApertureViewController");
         if (!isPtr(controllerClass)) {
             throw new Error("this iOS version has no Dynamic Island code; nothing changed");
@@ -345,11 +375,39 @@
 
     // Cyanide reports a script as applied even when it throws, so the log line
     // is what tells success ("done in ...") from failure ("ERROR: ...").
-    try {
-        run();
-    } catch (error) {
-        say("ERROR: " + error.message + ".");
-    } finally {
-        releaseStrings();
+    function apply(values) {
+        startedAt = Date.now();
+        useSettings(values);
+        try {
+            run();
+        } catch (error) {
+            say("ERROR: " + error.message + ".");
+        } finally {
+            releaseStrings();
+        }
     }
+
+    // Cyanide saves a changed option but does not run an installed repo tweak
+    // again. So look at the saved settings every second (this reads Cyanide's
+    // own preferences and does not touch SpringBoard) and apply a change.
+    function watch(current) {
+        var timer = setInterval(function () {
+            var values = readSettings();
+            var text = JSON.stringify(values);
+            if (text === current) return;
+            current = text;
+            say("settings changed, applying");
+            apply(values);
+            if (!opt.live) {
+                clearInterval(timer);
+                say("Live Settings is off. The island stays as it is; run the tweak again for new changes.");
+            }
+        }, LIVE_CHECK_MS);
+        say("Live Settings is on: option changes apply within a second or two while Cyanide is running.");
+    }
+
+    say("v" + VERSION + " starting");
+    var first = readSettings();
+    apply(first);
+    if (opt.live) watch(JSON.stringify(first));
 })();

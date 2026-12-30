@@ -105,16 +105,21 @@ function world(o = {}) {
     function loose(isMain, s, r) { const x = objs.get(r); if (x && !isMain && s !== "objectAtIndex:") x.freed = 1; return r; }
     const run = (values = {}) => {
         logs.length = 0; stats.rt = 0; sels.clear();
-        const strings = [];
+        const strings = [], timers = [], prefs = {};
+        for (const m of RAW.matchAll(/@param: \w+ \| (\w+) \| [^|]+ \| ([^|\n]*)/g)) prefs[m[1]] = m[2].trim();
+        Object.assign(prefs, values);
         const box = { log: m => logs.push(m), r_class: n => { stats.rt += 3; return P(classes[n]); },
+            r_pref_str: k => k in prefs ? prefs[k] : "",
+            setInterval: f => { timers.push(f); return timers.length; }, clearInterval: i => { timers[i - 1] = null; },
             r_nsstr: s => { stats.rt += 5; const x = string(s); strings.push(x); return x.ptr; },
             r_responds: (p, s) => { stats.rt += 3; const x = get(p); return x && find(x, s) ? 1 : 0; },
             r_msg2: (p, s, a = 0, b = 0) => send(0, p, s, a, b), r_msg2_main: (p, s, a = 0, b = 0) => send(1, p, s, a, b) };
         if (o.slow) { let t = 0; box.Date = { now: () => t += o.slow }; }
         vm.runInNewContext(compile(RAW, values), box);
-        assert(strings.every(s => s.freed), "leaked strings");
-        return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
-            pills: [pill.hidden, curtainPill.hidden, nativeHidden.hidden], log: logs.join("\n"), rt: stats.rt };
+        const state = () => { assert(strings.every(s => s.freed), "leaked strings"); return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
+            pills: [pill.hidden, curtainPill.hidden, nativeHidden.hidden], log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
+            change: v => { logs.length = 0; stats.rt = 0; Object.assign(prefs, v); timers.forEach(f => f && f()); return state(); } }; };
+        return state();
     };
     return { run };
 }
@@ -138,6 +143,10 @@ const tests = {
     "everything off restores Apple's look": () => { const w = world(); w.run({ isHide: "true", isTransparent: "true" }); const r = ok(w.run(OFF)); near(r.y, 0); near(r.alpha, 1); assert.deepEqual(r.pills, [false, false, true]); },
     "fallback through SpringBoard": () => near(ok(world({ detached: true }).run()).y, 25.545),
     "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 25.545),
+    "\"i\" look hides the pills and clears the cutouts": () => { const r = ok(world({ w: 420, h: 912 }).run({ isILook: "true" })); near(r.y, 44); assert.deepEqual(r.pills, [true, true, true]); near(r.alpha, 1); },
+    "\"i\" look with your own position": () => { const r = ok(world().run({ isILook: "true", isCustomPosition: "true", valueY: "300" })); near(r.y, 300); assert(r.pills[0]); },
+    "live settings apply a change once": () => { let r = ok(world().run()); assert.equal(r.live, 1); r = ok(r.change({ isILook: "true" })); near(r.y, 44); assert(r.pills[0]); r = r.change({}); assert.equal(r.rt, 0); assert.equal(r.log, ""); r = ok(r.change({ isILook: "false" })); near(r.y, 25.545); assert.deepEqual(r.pills, [false, false, true]); },
+    "live settings can be switched off": () => { let r = world().run({ liveSettings: "false" }); assert.equal(r.live, 0); r = world().run(); r = r.change({ liveSettings: "false" }); assert.equal(r.live, 0); },
     "island not running": () => err(world({ noIsland: true }).run(), /not running/),
     "class missing": () => err(world({ noClass: true }).run(), /no Dynamic Island code/),
     "unchecked iOS version": () => { err(world({ ios: "28.0" }).run(), /not checked on iOS 28/); err(world({ ios: "16.5" }).run(), /not checked/); },

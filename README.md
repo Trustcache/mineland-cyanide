@@ -2,7 +2,7 @@
 
 [mineland](https://github.com/34306/mineland) as a repo tweak for
 [Cyanide](https://github.com/kolbicz/Cyanide-terminus). It lowers the Dynamic Island, hides its black
-pill or makes it transparent. It is meant for iPhones with a notch that have Dynamic Island turned on.
+pill or makes it transparent.
 
 ## Install
 
@@ -25,6 +25,8 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 
 | Option | What it does | Default |
 | --- | --- | --- |
+| Live Settings | Applies option changes while Cyanide is running, without reinstalling. Keeps Cyanide running in the background; turn it off when you are done | on |
+| "i" Look | Hides the black fill so both cutouts of the iPhone Air show separately, and moves the island 44 points down, below them. Turn on Custom Position to choose another place | off |
 | Use Default Setup | Moves the island down by 6.5 % of the screen width. Overrides both position options below | on |
 | Hide Black Pill when not used | Hides the pill's black background view | off |
 | Custom Position, Offset X / Y | Moves it by your own number of points. Negative numbers work | off, 0 / 20 |
@@ -32,7 +34,10 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 | Custom Alpha, Alpha | Background opacity from 0 to 1 | off, 0.6 |
 | Dynamic Island Transparent | Background fully transparent | off |
 
-Turn **Use Default Setup** off to use your own position. After changing an option, run the queue again.
+Turn **Use Default Setup** off to use your own position (not needed with the "i" look).
+
+Change options on the tweak's page in Cyanide. With Live Settings on they apply within a second or two. If
+Cyanide was closed since, remove the tweak and install it again; your options are kept.
 
 ## Undo
 
