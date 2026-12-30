@@ -26,8 +26,9 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 | Option | What it does | Default |
 | --- | --- | --- |
 | Default Settings | Moves the island down by 6.5 % of the screen width. Ignores all other options | on |
-| "i" Look | Shows both cutouts of the iPhone Air separately: hides every black layer over them, makes the island transparent and moves it 44 points down, below them. Ignores all options below it | off |
-| Hide Black Pill when not used | Hides every black layer over the cutouts | off |
+| "i" Look | Meant to show both cutouts of the iPhone Air separately: moves the island 20 points up, makes it transparent and removes the black pill by the Cutout Method. Ignores all other options | off |
+| Cutout Method | Experimental ways to remove the black pill, for "i" Look and Hide Black Pill: 1 moves it just above the screen, 2 far above, 3 keeps it but empty, 4 replaces it with an empty one | 1 |
+| Hide Black Pill when not used | Removes the black pill by the Cutout Method | off |
 | Custom Position, Offset X / Y | Moves it by your own number of points. Negative numbers work | off, 0 / 20 |
 | Position by Screen Size, Factor | Moves it down by screen width × factor | off, 0.065 |
 | Custom Alpha, Alpha | Background opacity from 0 to 1 | off, 0.6 |
@@ -55,7 +56,7 @@ Uninstalling alone does not move the island back until you respring.
 - **Upside-down options are not included.** They need method hooks, which Cyanide scripts cannot do. For
   the first one, use Cyanide's own **Settings → Lara → Upside Down**. "Fix Dynamic Island rotate" has no
   replacement.
-- The original hides the pill again on every redraw. Here the black layers are moved off the screen instead.
+- The original hides the pill again on every redraw. Here it is moved or emptied once, see Cutout Method.
 - Default Settings starts switched on, so that installing the tweak does something.
 - Offset X defaults to 0, as the original's settings page shows. Its code used 20.
 

@@ -10,7 +10,8 @@
 //
 // Options. The first two are presets: each one ignores every option below it.
 // @param: switch | isUseDefault | Default Settings (ignores all below) | true
-// @param: switch | isILook | "i" Look (ignores all below) | false
+// @param: switch | isILook | "i" Look (uses only Cutout Method) | false
+// @param: text | cutoutMethod | Cutout Method (1, 2, 3 or 4) | 1
 // @param: switch | isHide | Hide Black Pill when not used | false
 // @param: switch | isCustomPosition | Custom Position | false
 // @param: text | valueX | Offset X (points) | 0
@@ -25,20 +26,22 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.3.0";
+    var VERSION = "1.4.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
     var MAX_CONTROLLERS = 24;
-    // The views that hold everything iOS paints black over the cutouts, by the
-    // variable that points to them (present in every SpringBoard of iOS 27).
-    var ISLAND_BLACK = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
-    var CURTAIN_BLACK = ["curtainView", "highLevelSubBackgroundParent"];
-    // Far enough above the screen that nothing of them can be seen.
-    var OFF_SCREEN = -3000;
-    // "i" look: the cutouts of the iPhone Air end about 57 points from the top
-    // and the island starts at 20, so 44 puts it clear below them.
-    var I_LOOK_OFFSET = 44;
+    // The display itself draws the black pill, from CAGainMapLayers. When none is
+    // on screen it seems to fall back to a black pill of its own, so hiding them
+    // all brings the pill back. These variables point to the "curtains" that hold
+    // the pill at its original place (present in SpringBoard on all of iOS 27).
+    var ISLAND_CURTAINS = ["magiciansCurtainView", "highLevelMagiciansCurtainView"];
+    var CURTAIN_CURTAINS = ["curtainView"];
+    var JUST_ABOVE = -60;    // the pill ends 57 points from the top
+    var FAR_ABOVE = -3000;
+
+    // "i" look: the island goes up and becomes transparent, as on a jailbreak.
+    var I_LOOK_OFFSET = -20;
 
     var startedAt = Date.now();
 
@@ -135,6 +138,9 @@
 
     function on(value) { return value === true || value === "true"; }
 
+    var METHOD = (typeof cutoutMethod === "undefined") ? 1 : parseInt(cutoutMethod, 10);
+    if (!(METHOD >= 1 && METHOD <= 4)) METHOD = 1;
+
     // The presets come first and use none of the other options, so nothing set
     // earlier can mix with them.
     function readOptions() {
@@ -144,6 +150,7 @@
             none.useDefault = true;
             return none;
         }
+        none.method = METHOD;
         if (typeof isILook !== "undefined" && on(isILook)) {
             none.iLook = true;
             none.hide = true;
@@ -154,6 +161,7 @@
             useDefault:  false,
             iLook:       false,
             hide:        on(isHide),
+            method:      METHOD,
             customPos:   on(isCustomPosition),
             x:           valueX,
             y:           valueY,
@@ -294,31 +302,60 @@
         return anim;
     }
 
-    // Hides the black views, or gives them back to iOS. Returns how many exist.
+    // A layer of the display's own kind that draws nothing (renderMode nil), so
+    // that the display does not fall back to its default pill.
+    function addEmptyPill(host, width) {
+        var pill = ui(r_class("CAGainMapLayer"), "layer");
+        if (!isPtr(pill)) { say("no CAGainMapLayer"); return; }
+        ui(pill, "setRenderMode:", 0);
+        [["bounds.size.width", 126], ["bounds.size.height", 37], ["position.x", width / 2], ["position.y", 38.5]]
+            .forEach(function (p) { ui(pill, "setValue:forKeyPath:", number(p[1]), str(p[0])); });
+        ui(host, "addSublayer:", pill);
+        say("added an empty pill");
+    }
+
+    // Deals with the curtains by one of four methods, or gives them back to iOS.
+    // Every method sets the whole state, so another one can follow directly.
     function applyHide(controllers, curtains, controllerClass) {
         var viewClass = r_class("UIView");
         var curtainClass = r_class("SBSystemApertureCurtainViewController");
+        var gainClass = r_class("_SBGainMapView");
         var views = [];
         function collect(owners, cls, keys) {
             owners.forEach(function (owner) {
                 keys.forEach(function (key) {
                     var view = readVariable(owner, cls, key);
                     if (!isKind(view, viewClass)) { say("no " + key); return; }
-                    if (views.indexOf(view) < 0) { views.push(view); say((opt.hide ? "hiding " : "showing ") + key); }
+                    if (views.indexOf(view) < 0) views.push(view);
                 });
             });
         }
-        collect(controllers, controllerClass, ISLAND_BLACK);
-        collect(curtains, curtainClass, CURTAIN_BLACK);
+        collect(controllers, controllerClass, ISLAND_CURTAINS);
+        collect(curtains, curtainClass, CURTAIN_CURTAINS);
 
-        var anim = opt.hide ? hideAnimation() : "0x0";
-        var shift = number(opt.hide ? OFF_SCREEN : 0);
+        var method = opt.hide ? opt.method : 0;
+        var shift = number(method === 1 ? JUST_ABOVE : method === 2 || method === 4 ? FAR_ABOVE : 0);
+        var anim = method >= 3 ? hideAnimation() : "0x0";
+        var changed = 0;
         views.forEach(function (view) {
             var layer = ui(view, "layer");
             ui(layer, "setValue:forKeyPath:", shift, str("sublayerTransform.translation.y"));
-            if (opt.hide) ui(layer, "addAnimation:forKey:", anim, str("mineland.hide"));
+            if (method === 4) ui(layer, "addAnimation:forKey:", anim, str("mineland.hide"));
             else ui(layer, "removeAnimationForKey:", str("mineland.hide"));
+            if (method === 3) {
+                // The pill stays, but draws nothing; its plain black copy is hidden.
+                each(ui(view, "subviews"), 6, function (sub) {
+                    var subLayer = ui(sub, "layer");
+                    if (isKind(sub, gainClass)) { ui(subLayer, "setRenderMode:", 0); changed++; }
+                    else ui(subLayer, "addAnimation:forKey:", anim, str("mineland.hide"));
+                });
+            }
         });
+        if (method === 4) curtains.slice(0, 1).forEach(function (curtain) {
+            var host = ui(ui(curtain, "viewIfLoaded"), "layer");
+            addEmptyPill(host, screenWidthFrom(host) || 420);
+        });
+        if (method) say("cutout method " + method + " on " + views.length + " curtain(s)" + (method === 3 ? ", " + changed + " pill(s) emptied" : ""));
         return views.length;
     }
 
@@ -387,7 +424,7 @@
         if (!moved && !problems.length) problems.push("the island's view is not loaded yet, apply again");
 
         var black = applyHide(controllers, curtains, controllerClass);
-        if (opt.hide && !black) problems.push("no black views found, nothing hidden");
+        if (opt.hide && !black) problems.push("no curtains found, black pill unchanged");
         if (opt.hide && !curtains.length) problems.push("the curtain was not found");
         if (typeof debugReport !== "undefined" && on(debugReport)) copyReport(windows);
 
