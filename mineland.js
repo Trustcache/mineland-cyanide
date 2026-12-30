@@ -20,7 +20,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "2.1.0";
+    var VERSION = "2.2.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13500;
@@ -287,28 +287,23 @@
         ui(host, "setValue:forKey:", pill, key);
     }
 
-    // Once the island is still, iOS lets the display paint its black, which has no
-    // opacity. So a big black layer goes behind the content, in the view that
-    // cuts the content to the island's shape (1), or in the one inside it (2).
-    function applyShade(container, containerClass) {
-        var home = ui(container, "layer"), key = str("minelandShade");
-        var old = ui(home, "valueForKey:", key);
-        if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(home, "setValue:forKey:", 0, key); }
-        var alpha = wantedAlpha();
-        if (!opt.enabled || !alpha) return;
-        var clip = readVariable(container, containerClass, "contentClippingView");
-        if (!isKind(clip, cls("UIView"))) { say("no clipping view"); return; }
-        if (!toBool(ui(clip, "clipsToBounds"))) { say("the clipping view does not clip, no shade"); return; }
-        var host = opt.test === 2 ? readVariable(container, containerClass, "scalingContentView") : clip;
-        if (!isKind(host, cls("UIView"))) { say("no content view"); return; }
-        var shade = ui(cls("CALayer"), "layer");
-        ui(shade, "setBackgroundColor:", ui(ui(cls("UIColor"), "blackColor"), "CGColor"));
-        ui(shade, "setValue:forKeyPath:", number(2000), str("bounds.size.width"));
-        ui(shade, "setValue:forKeyPath:", number(2000), str("bounds.size.height"));
-        ui(shade, "setValue:forKeyPath:", number(alpha), str("opacity"));
-        ui(ui(host, "layer"), "insertSublayer:atIndex:", shade, 0);
-        ui(home, "setValue:forKey:", shade, key);
-        say("shade " + opt.test);
+    // iOS's own background stays on the screen while the island is empty. So it is
+    // hidden, and the view that iOS makes for each running activity gets a colour
+    // instead. The appearance proxy gives it to every such view made from now on.
+    // The bridge cannot pass a CGFloat, but CIColor reads its values from text.
+    function applyTint(alpha) {
+        var proxy = uiIfHas(cls("SAUIElementView"), "appearance");
+        if (!isPtr(proxy)) { say("no view to tint"); return false; }
+        var color = "0x0";
+        if (alpha) {
+            var bundle = ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework"));
+            if (!isPtr(r_class("CIColor"))) ui(bundle, "load");
+            var mixed = ui(r_class("CIColor"), "colorWithString:", str("0 0 0 " + alpha.toFixed(3)));
+            if (isPtr(mixed)) color = ui(cls("UIColor"), "colorWithCGColor:", ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor"));
+            if (!isPtr(color)) { say("could not make the colour"); return false; }
+        }
+        ui(proxy, "setBackgroundColor:", isPtr(color) ? color : 0);
+        return true;
     }
 
     // Test 3: changes nothing, only copies a list of the island's views.
@@ -334,12 +329,11 @@
         var containerClass = cls("SBSystemApertureContainerView");
         var list = [];
         each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
-        list.forEach(function (container) { if (timeLeft()) applyShade(container, containerClass); });
         CONTAINER_SHAPES.forEach(function (key) {
             list.forEach(function (container) {
                 if (!timeLeft()) return;
                 var shape = readVariable(container, containerClass, key);
-                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
+                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled && !(opt.test === 2 && key === "blobEnablingBlackFillView"));
             });
         });
     }
@@ -384,8 +378,10 @@
         }
 
         var problems = [];
-        // iOS's own background only shows while the island moves; applyShade replaces it.
-        var y = wantedOffset(), alpha = opt.enabled ? 0 : 1;
+        // Test 2 uses iOS's own background, which also shows while the island is empty.
+        var y = wantedOffset(), own = opt.test === 2;
+        var alpha = !opt.enabled ? 1 : own ? wantedAlpha() : 0;
+        if (!applyTint(opt.enabled && !own ? wantedAlpha() : 0)) problems.push("opacity not changed");
         var moved = 0, pills = 0;
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
