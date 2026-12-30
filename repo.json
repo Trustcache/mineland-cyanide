@@ -13,7 +13,7 @@
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "i-shaped supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/c66f932a2bbd8a717e2ea73f1e5b0908235e2406/mineland.js"
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/dccb08fb6a1410faca480c890616e9462e993c4e/mineland.js"
     },
     {
       "id": "trustcache.mineland-classic",
