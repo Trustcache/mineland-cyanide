@@ -6,7 +6,7 @@
       "id": "trustcache.mineland",
       "name": "mineland",
       "description": "Lowers the Dynamic Island, hides its black pill or makes it transparent. For iPhones with a notch that have Dynamic Island turned on. Respring to undo.",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "author": "34306, Duy Tran Khanh",
       "symbol": "platter.filled.top.iphone",
       "minIOS": "17.0",

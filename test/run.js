@@ -59,7 +59,7 @@ function world(o = {}) {
     const get = p => { if (p === "0x0") return null; const x = objs.get(p); if (!x) throw new Crash("bad pointer " + p); return x; };
     const P = x => x ? x.ptr : "0x0", B = b => "0xdeadbeef000000" + (b ? "01" : "00"); // garbage above the BOOL
     const I = n => "0x" + BigInt.asUintN(64, BigInt(Math.trunc(n))).toString(16);
-    const arg = (p, c) => { const x = get(p); if (!x || !kind(x, classes[c])) throw new Crash("argument is not " + c); return x; };
+    const arg = (p, c) => { const x = get(p); if (!x || !kind(x, classes[c])) throw new Crash("argument is not " + c); if (x.freed) throw new Crash("freed argument"); return x; };
     const kvc = (x, k) => { const r = x.kp && x.kp[k]; if (r === undefined) throw new Crash("NSUnknownKeyException " + k); return P(num(r)); };
     // [class, selector, main thread needed, implementation]
     const T = [
@@ -95,12 +95,14 @@ function world(o = {}) {
         if (x.freed) throw new Crash("message to freed " + x.s);
         if (x.cls === "Class") {
             if (s === "accessInstanceVariablesDirectly") return B(true);
-            const f = C[x.name + " " + s]; if (!f) throw new Crash("+[" + x.name + " " + s + "]"); return f(a, b);
+            const f = C[x.name + " " + s]; if (!f) throw new Crash("+[" + x.name + " " + s + "]"); return loose(isMain, s, f(a, b));
         }
         const t = find(x, s); if (!t) throw new Crash("-[" + x.cls + " " + s + "]");
         if (t[2] && !isMain) throw new Crash("UIKit off the main thread: " + s);
-        return t[3](x, a, b);
+        return loose(isMain, s, t[3](x, a, b));
     }
+    // An object returned on the worker thread is not kept alive by anyone.
+    function loose(isMain, s, r) { const x = objs.get(r); if (x && !isMain && s !== "objectAtIndex:") x.freed = 1; return r; }
     const run = (values = {}) => {
         logs.length = 0; stats.rt = 0; sels.clear();
         const strings = [];

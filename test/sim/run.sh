@@ -41,7 +41,7 @@ for _ in $(seq 1 300); do
     xcrun simctl io "$UDID" screenshot --mask=ignored "$OUT/$name.png" >/dev/null 2>&1 || true
     touch "$OUT/$name.go"
   done
-  [ -e "$OUT/finished" ] && break
+  [ -e "$OUT/finished" ] || [ -e "$OUT/crashed" ] && break
   sleep 1
 done
 
@@ -53,6 +53,9 @@ cat "$OUT/result.txt"
 if [ ! -e "$OUT/finished" ]; then
   echo "SpringBoard stopped during the test"
   find ~/Library/Logs/DiagnosticReports -name 'SpringBoard*' -newer "$OUT/inject.dylib" -exec cp {} "$OUT/" \; || true
+  sleep 15
+  find ~/Library/Logs/DiagnosticReports -name 'SpringBoard*' -newer "$OUT/inject.dylib" -exec cp {} "$OUT/" \; || true
+  python3 "$ROOT/test/sim/crash.py" "$OUT" || true
   exit 1
 fi
 grep -q '^ALL PASSED' "$OUT/result.txt"

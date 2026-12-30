@@ -37,6 +37,7 @@ static NSString *hex(uint64_t v) { return [NSString stringWithFormat:@"0x%llx", 
 
 static uint64_t sendWorker(uint64_t obj, NSString *name, uint64_t *a) {
     if (!obj) return 0;
+    if (getenv("MINELAND_TRACE")) OUT(@"trace worker %@", name);
     return ((uint64_t (*)(uint64_t, SEL, uint64_t, uint64_t, uint64_t, uint64_t))objc_msgSend)(
         obj, NSSelectorFromString(name), a[0], a[1], a[2], a[3]);
 }
@@ -92,7 +93,7 @@ static NSString *runScript(NSDictionary *values) {
     NSMutableString *log = [NSMutableString string];
     JSContext *c = [JSContext new];
     c.exceptionHandler = ^(JSContext *x, JSValue *e) { [log appendFormat:@"JS EXCEPTION %@\n", e]; };
-    c[@"log"] = ^(NSString *m) { [log appendFormat:@"%@\n", m]; };
+    c[@"log"] = ^(NSString *m) { [log appendFormat:@"%@\n", m]; out(m); };
     c[@"r_class"] = ^NSString *(NSString *n) {
         return hex((uint64_t)(__bridge void *)objc_getClass(n.UTF8String));
     };
@@ -184,7 +185,7 @@ static void scenario(NSString *name, NSDictionary *values, CGFloat x, CGFloat y,
     OUT(@"\n== %@", name);
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     NSString *log = runScript(values);
-    OUT(@"%@      (%.0f ms)", log, (CFAbsoluteTimeGetCurrent() - start) * 1000);
+    OUT(@"info  took %.0f ms", (CFAbsoluteTimeGetCurrent() - start) * 1000);
     check([log containsString:@"done in"] && ![log containsString:@"ERROR"] && ![log containsString:@"EXCEPTION"],
           @"script reports success");
     usleep(700000);
@@ -241,8 +242,14 @@ __attribute__((constructor)) static void start(void) {
         const char *dir = getenv("MINELAND_DIR");
         if (!dir || ![NSProcessInfo.processInfo.processName isEqual:@"SpringBoard"]) return;
         gDir = @(dir);
+        NSString *result = [gDir stringByAppendingPathComponent:@"out/result.txt"];
+        if ([NSFileManager.defaultManager fileExistsAtPath:result]) {  // SpringBoard restarted: it crashed
+            [@"" writeToFile:[gDir stringByAppendingPathComponent:@"out/crashed"]
+                  atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            return;
+        }
         gKeep = [NSMutableArray array];
-        gOut = fopen([gDir stringByAppendingPathComponent:@"out/result.txt"].UTF8String, "a");
+        gOut = fopen(result.UTF8String, "a");
         if (!gOut) return;
         out(@"info  loaded into SpringBoard");
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 25 * NSEC_PER_SEC),

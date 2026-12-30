@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.0.0";
+    var VERSION = "1.0.1";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
@@ -57,12 +57,15 @@
 
     function timeLeft() { return Date.now() - startedAt < TIME_BUDGET_MS; }
 
-    // Plain Foundation objects: called on the worker thread.
+    // Worker thread. Only for results that need nobody to keep them alive:
+    // numbers, BOOLs and array elements. Nothing retains an object returned
+    // here, so SpringBoard may free it before the next call.
     function call(obj, sel, a, b) {
         return isPtr(obj) ? r_msg2(obj, sel, a || 0, b || 0) : "0x0";
     }
 
-    // Everything that belongs to UIKit or Core Animation: main thread only.
+    // Main thread: everything in UIKit and Core Animation, and every call that
+    // returns an object. Cyanide keeps the objects returned here alive.
     function ui(obj, sel, a, b) {
         return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0) : "0x0";
     }
@@ -103,8 +106,8 @@
     // The bridge cannot pass a CGFloat, but it can pass an NSNumber object.
     // valueForKey:"doubleValue" turns the NSDecimalNumber into a plain NSNumber.
     function number(value) {
-        var dec = call(r_class("NSDecimalNumber"), "decimalNumberWithString:", str(value.toFixed(4)));
-        var num = call(dec, "valueForKey:", str("doubleValue"));
+        var dec = ui(r_class("NSDecimalNumber"), "decimalNumberWithString:", str(value.toFixed(4)));
+        var num = ui(dec, "valueForKey:", str("doubleValue"));
         return isPtr(num) ? num : dec;
     }
 
