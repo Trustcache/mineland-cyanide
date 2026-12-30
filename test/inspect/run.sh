@@ -1,42 +1,29 @@
 #!/bin/bash
-# Reads iOS code from the simulator's files. Nothing is booted.
 set -uo pipefail
-W="$(mktemp -d)"
-ROOT="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["runtimeRoot"] for r in json.load(sys.stdin)["runtimes"] if r["identifier"].endswith("iOS-27-2")][0])')"
-echo "root $ROOT"
+HERE="$(cd "$(dirname "$0")" && pwd)"; W="$(mktemp -d)"; sudo DevToolsSecurity -enable >/dev/null 2>&1
+if [ "$1" = code ]; then
+ROOT="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["runtimeRoot"] for r in json.load(sys.stdin)["runtimes"] if r["identifier"].endswith("iOS-27-2")][0])')"; echo "root $ROOT"
 cat > "$W/dis.py" <<'P'
-import lldb, re, os
-KEY = re.compile(r'axLimitedSize|imitedSizeSupport|aximumNumberOfElements|inimumNumberOfContainers|contentBorderEnabled(?!ForC|ForM)|limitedSizeCompactIntra')
-NAME = re.compile(r'SystemApertureSettings setDefaultValues|imitedSize|aximumNumberOfElements|minimumSensorRegionFrame|_updateContentBorder|ontentBorder')
-def dump(t, s, whole):
-    out = ['FUNC ' + (s.GetName() or '')]
-    for i in s.GetInstructions(t):
-        out.append('DIS %s %s ; %s' % (i.GetMnemonic(t), i.GetOperands(t), i.GetComment(t) or ''))
-    print('\n'.join(l[:200] for l in out[:whole]))
+import lldb, re
+W = re.compile(r'^-\[(SBSystemApertureContainerView (init|setRenderingConfiguration|setElevationStyle|_updateElevated|elevated|blob|_updateShadow|_updateBlob|setBlob|layoutSubviews|_updateContentBorder|_setup|_configure)|_SBSystemApertureGainMapView setRenderingConfiguration|SBSystemApertureCurtainViewController |SBSystemApertureViewController (viewDidLoad|loadView|.*[bB]ackgroundParent|.*[eE]levat|.*RenderingStyle|.*RenderingConfig|.*ontainerView.*(create|new|init)|_(add|create|make|new).*ontainer))')
+K = re.compile(r'blobEnabling|BlackFill|ackgroundParent|elevatedSubBackground|setElevationStyle|setRenderingConfiguration')
 def run(path):
-    d = lldb.debugger; e = lldb.SBError(); t = d.CreateTarget(path, 'arm64-apple-ios-simulator', None, False, e)
-    print('TARGET', path, e, t.IsValid())
-    m = t.GetModuleAtIndex(0); print('SYMS', m.GetNumSymbols()); done = 0
+    t = lldb.debugger.CreateTarget(path, 'arm64-apple-ios-simulator', None, False, lldb.SBError()); m = t.GetModuleAtIndex(0); print('SYMS', m.GetNumSymbols())
     for s in m:
-        if s.GetType() != lldb.eSymbolTypeCode: continue
         n = s.GetName() or ''
-        if n.startswith('objc_msgSend$'): continue
-        size = s.GetEndAddress().GetFileAddress() - s.GetStartAddress().GetFileAddress()
-        if 'setDefaultValues' in n and 'SystemApertureSettings' in n: dump(t, s, 900); continue
-        if 'perture' not in n and 'SAUI' not in n and 'Jindo' not in n and 'RecordingIndicator' not in n: continue
-        if '+[SBSystemApertureSettings' in n or size > 40000: continue
-        text = '\n'.join('%s %s ; %s' % (i.GetMnemonic(t), i.GetOperands(t), i.GetComment(t) or '') for i in s.GetInstructions(t))
-        if NAME.search(n) or KEY.search(text) or '0x4059, lsl #48' in text or '#0x4059000000000000' in text:
-            done += 1
-            if size < 9000: dump(t, s, 420)
-            else:
-                L = text.split('\n'); print('BIG ' + n, size); keep = set()
-                for k, l in enumerate(L):
-                    if KEY.search(l) or '0x4059' in l: keep.update(range(max(0, k - 14), k + 22))
-                for k in sorted(keep): print('DIS', k, L[k][:190])
-    print('DONE', done)
+        if s.GetType() != lldb.eSymbolTypeCode or n.startswith('objc_msgSend$') or 'ystemAperture' not in n: continue
+        if s.GetEndAddress().GetFileAddress() - s.GetStartAddress().GetFileAddress() > 60000: continue
+        L = ['%s %s ; %s' % (i.GetMnemonic(t), i.GetOperands(t), i.GetComment(t) or '') for i in s.GetInstructions(t)]
+        if W.match(n): print('FUNC ' + n); print('\n'.join('DIS ' + l[:170] for l in L[:700]))
+        elif K.search('\n'.join(L)): print('USES ' + n + ' :: ' + ' | '.join(sorted(set(x.group(0) for l in L for x in [re.search(r'objc_msgSend\$[\w:]*(?:lackFill|blobEnabling|ackgroundParent|elevated|ElevationStyle|RenderingConfiguration)[\w:]*', l)] if x))))
 P
-for F in System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard System/Library/PrivateFrameworks/SystemApertureUI.framework/SystemApertureUI; do
-  ls -la "$ROOT/$F"
-  lldb --batch -o "command script import $W/dis.py" -o "script import dis; dis.run('$ROOT/$F')" 2>&1 | grep -vE "^\(lldb\)" | head -6000
-done
+lldb --batch -o "command script import $W/dis.py" -o "script import dis; dis.run('$ROOT/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard')" 2>&1 | head -9000
+else
+xcrun clang -arch arm64 -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" -mios-simulator-version-min=17.0 -fobjc-arc -dynamiclib -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Foundation -o "$W/look.dylib" "$HERE/Look.m" || exit 1
+codesign -s - -f "$W/look.dylib"
+T="$(xcrun simctl list devicetypes | grep -q 'iPhone 18 Pro Max' && echo 'iPhone 18 Pro Max' || echo 'iPhone Air')"; echo "device $T"
+U="$(xcrun simctl create look "$T" com.apple.CoreSimulator.SimRuntime.iOS-27-2)"; xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b >/dev/null
+xcrun simctl spawn "$U" launchctl setenv LOOK_OUT "$W/look.txt"; xcrun simctl spawn "$U" launchctl setenv DYLD_INSERT_LIBRARIES "$W/look.dylib"
+xcrun simctl spawn "$U" launchctl stop com.apple.SpringBoard
+for _ in $(seq 1 180); do grep -q "LOOK END" "$W/look.txt" 2>/dev/null && break; sleep 1; done; cat "$W/look.txt"
+fi
