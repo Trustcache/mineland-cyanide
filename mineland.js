@@ -11,7 +11,7 @@
 // Options. The first two are presets: each one ignores every option below it.
 // @param: switch | isUseDefault | Default Settings (ignores all below) | true
 // @param: switch | isILook | "i" Look (uses only the 2 below) | false
-// @param: text | cutoutMethod | Cutout Method (1 to 7) | 5
+// @param: text | cutoutMethod | Cutout Method (try 8, 9, 10) | 8
 // @param: switch | hideIsland | "i" Look: Hide Island Completely | false
 // @param: switch | isHide | Hide Black Pill when not used | false
 // @param: switch | isCustomPosition | Custom Position | false
@@ -27,15 +27,18 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.5.0";
+    var VERSION = "1.6.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
     var MAX_CONTROLLERS = 24;
-    // The display draws the black pill from CAGainMapLayers. When none of them
-    // paints anything on screen it falls back to a pill of its own. So one must
-    // stay on screen and paint, but where nobody can see it: inside the camera
-    // cutout. These variables point to the "curtains" that hold iOS's pill at its
+    // CAGainMapLayers tell the display what to do around the camera cutouts. Mode
+    // "gainFill" (the idle island) makes it draw its built-in black pill at a
+    // fixed place, wherever the layer is; it does the same when there is no such
+    // layer. While the island is in use iOS uses the "gainBorder" modes, which
+    // leave the area between the cutouts alone. So methods 8 to 10 hide every
+    // layer of iOS and leave one of our own in another mode.
+    // These variables point to the "curtains" that hold iOS's pill at its
     // original place (present in SpringBoard on all of iOS 27).
     var ISLAND_CURTAINS = ["magiciansCurtainView", "highLevelMagiciansCurtainView"];
     var CURTAIN_CURTAINS = ["curtainView"];
@@ -144,8 +147,8 @@
 
     function on(value) { return value === true || value === "true"; }
 
-    var METHOD = (typeof cutoutMethod === "undefined") ? 5 : parseInt(cutoutMethod, 10);
-    if (!(METHOD >= 1 && METHOD <= 7)) METHOD = 5;
+    var METHOD = (typeof cutoutMethod === "undefined") ? 8 : parseInt(cutoutMethod, 10);
+    if (!(METHOD >= 1 && METHOD <= 10)) METHOD = 8;
 
     // The presets come first and use none of the other options, so nothing set
     // earlier can mix with them.
@@ -312,6 +315,7 @@
     // A pill of our own. It is remembered on its host layer, so that the next run
     // replaces it instead of adding another one.
     function setOwnPill(host, mode, x, y, w, h) {
+        var label = METHOD === 8 ? "gainBorder" : METHOD === 9 ? "gainBorderRenderFill" : METHOD === 10 ? "none" : METHOD === 4 ? "no mode" : "as iOS";
         var key = str("minelandPill");
         var old = ui(host, "valueForKey:", key);
         if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(host, "setValue:forKey:", 0, key); }
@@ -323,7 +327,7 @@
             .forEach(function (p) { ui(pill, "setValue:forKeyPath:", number(p[1]), str(p[0])); });
         ui(host, "addSublayer:", pill);
         ui(host, "setValue:forKey:", pill, key);
-        say("own pill " + w + " x " + h + " at " + x + ", " + y + (isPtr(mode) ? "" : ", empty"));
+        say("own pill (" + label + ") " + w + " x " + h + " at " + x + ", " + y);
     }
 
     // The mode in which iOS's own pill paints, taken from that pill.
@@ -342,7 +346,7 @@
         ui(layer, "setValue:forKeyPath:", number(scale), str("sublayerTransform.scale.y"));
     }
 
-    // Deals with the curtains by one of seven methods, or gives them back to iOS.
+    // Deals with the curtains by one of ten methods, or gives them back to iOS.
     // Every method sets the whole state, so another one can follow directly.
     function applyHide(controllers, curtains, controllerClass) {
         var viewClass = r_class("UIView");
@@ -363,12 +367,12 @@
 
         var method = opt.hide ? opt.method : 0;
         var shift = number(method === 1 ? JUST_ABOVE : method === 0 || method === 3 ? 0 : FAR_ABOVE);
-        var anim = method === 3 || method === 4 ? hideAnimation() : "0x0";
+        var anim = method === 3 || method === 4 || method >= 8 ? hideAnimation() : "0x0";
         var changed = 0;
         views.forEach(function (view) {
             var layer = ui(view, "layer");
             ui(layer, "setValue:forKeyPath:", shift, str("sublayerTransform.translation.y"));
-            if (method === 4) ui(layer, "addAnimation:forKey:", anim, str("mineland.hide"));
+            if (method === 4 || method >= 8) ui(layer, "addAnimation:forKey:", anim, str("mineland.hide"));
             else ui(layer, "removeAnimationForKey:", str("mineland.hide"));
             if (method === 3) {
                 // The pill stays, but draws nothing; its plain black copy is hidden.
@@ -395,6 +399,9 @@
             if (method === 4) setOwnPill(host, "0x0", 210, 38.5, 126, 37);
             else if (method === 5) setOwnPill(host, paintingMode(top, gainClass), HOLE_X, HOLE_Y, 40, 16);
             else if (method === 7) setOwnPill(host, paintingMode(top, gainClass), 210, -16.5, 126, 37);
+            else if (method === 8) setOwnPill(host, str("gainBorder"), 210, 38.5, 126, 37);
+            else if (method === 9) setOwnPill(host, str("gainBorderRenderFill"), HOLE_X, HOLE_Y, 40, 16);
+            else if (method === 10) setOwnPill(host, str("none"), 210, 38.5, 126, 37);
             else setOwnPill(host, "0x0", 0, 0, 0, 0);
         });
 
@@ -405,7 +412,11 @@
         var clear = method >= 5 && wantedAlpha() === 0;
         backs.forEach(function (back) {
             if (!isKind(back, viewClass)) return;
-            ui(ui(back, "layer"), "setValue:forKeyPath:", number(clear ? FAR_ABOVE : 0), str("sublayerTransform.translation.y"));
+            var backLayer = ui(back, "layer");
+            ui(backLayer, "setValue:forKeyPath:", number(clear || method >= 8 ? FAR_ABOVE : 0), str("sublayerTransform.translation.y"));
+            // Its idle pill is in "gainFill" mode too.
+            if (method >= 8) ui(backLayer, "addAnimation:forKey:", anim, str("mineland.hide"));
+            else ui(backLayer, "removeAnimationForKey:", str("mineland.hide"));
         });
         if (method) say("cutout method " + method + " on " + views.length + " curtain(s)" + (method === 3 ? ", " + changed + " pill(s) emptied" : ""));
         return views.length;
