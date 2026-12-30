@@ -42,13 +42,12 @@ function world(o = {}) {
     const vc = (c, v, kids = [], iv = {}) => add({ cls: c, view: v, kids, iv });
     const win = (root, subs) => view("SBSystemApertureWindow", subs, { root });
 
-    const pill = view("_SBGainMapView"), curtainPill = view("_SBGainMapView"), nativeHidden = view("_SBGainMapView", [], { hidden: true });
-    const copy = view("SBGainMapSubstituteView"), curtainTop = view("_SBSystemApertureMagiciansCurtainView", [curtainPill, copy]);
+    const leaf = () => view("_SBGainMapView"), pill = view("_SBSystemApertureGainMapView", [leaf()]), curtainPill = view("_SBSystemApertureMagiciansCurtainView", [leaf()]), nativeHidden = view("_SBSystemApertureGainMapView", [leaf()], { hidden: true });
     const bg = view("UIView", [view("UIView", [pill, nativeHidden])]);
     const main = view("UIView", [bg, view("UIView", Array.from({ length: o.extra || 20 }, () => view("UIView")))]);
     const ap = o.noClass ? null : vc("SBSystemApertureViewController", main, [], { containerBackgroundParent: bg });
     const shim = vc("Shim", view("UIView", [main]), ap && !o.detached ? [ap] : []);
-    const curtain = vc("SBSystemApertureCurtainViewController", view("UIView", [curtainTop]));
+    const curtain = vc("SBSystemApertureCurtainViewController", view("UIView", [curtainPill]));
     const owner = add({ cls: "SBSystemApertureController", iv: { systemApertureViewController: ap } });
     const scenes = o.noIsland ? [] : [
         add({ cls: "SBSystemApertureWindowScene", windows: [win(shim, [shim.view])], owner: o.sceneOwner ? owner : null }),
@@ -125,7 +124,7 @@ function world(o = {}) {
         if (o.slow) { let t = 0; box.Date = { now: () => t += o.slow }; }
         vm.runInNewContext(compile(RAW, values), box);
         const state = () => { assert(strings.every(s => s.freed), "leaked strings"); return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
-            pills: [pill.hidden, curtainPill.hidden, nativeHidden.hidden], black: [copy.hidden, curtainTop.hidden], seen: [pill, curtainPill].map(v => !(v.hidden || v.layer.anim)), future: appearance.hidden, redraw: () => { pill.hidden = curtainPill.hidden = false; }, log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
+            pills: [pill.hidden, curtainPill.hidden, nativeHidden.hidden], seen: [pill, curtainPill].map(v => !(v.hidden || v.layer.anim)), future: appearance.hidden, redraw: () => { pill.hidden = curtainPill.hidden = false; }, log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
             change: v => { logs.length = 0; stats.rt = 0; Object.assign(prefs, v); timers.forEach(f => f && f()); return state(); } }; };
         return state();
     };
@@ -144,7 +143,7 @@ const tests = {
     "custom position, negative and comma decimals": () => { const r = ok(world().run({ ...OFF, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); },
     "scale by factor": () => near(ok(world().run({ ...OFF, isScalePosition: "true", percent: "0.1" })).y, 39.3),
     "default settings ignore everything else": () => { const r = ok(world().run({ isUseDefault: "true", ...ALL })); near(r.x, 0); near(r.y, 25.545); near(r.alpha, 1); assert.deepEqual(r.pills, [false, false, true]); assert.match(r.log, /ignored/); },
-    "\"i\" look ignores everything else": () => { const r = ok(world().run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, 44); near(r.alpha, 0); assert.deepEqual(r.pills, [true, true, true]); assert.deepEqual(r.black, [true, true]); },
+    "\"i\" look ignores everything else": () => { const r = ok(world().run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, 44); near(r.alpha, 0); assert.deepEqual(r.pills, [true, true, true]); },
     "custom wins over scale": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", isScalePosition: "true" })).y, 20),
     "bad and empty text fall back": () => { for (const v of ["", "abc", "1e9", "--4"]) near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: v })).y, 20); },
     "zero stays zero": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: "0" })).y, 0),

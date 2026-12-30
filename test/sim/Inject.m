@@ -163,6 +163,7 @@ static void survey(void) {
 }
 
 // How far UIKit itself says the island's content moved inside its window.
+static NSUInteger visiblePills(BOOL print);
 static CGPoint contentShift(void) {
     UIView *root = gIsland.view, *inner = root.subviews.firstObject;
     if (!inner) return CGPointZero;
@@ -199,8 +200,8 @@ static void scenario(NSString *name, NSDictionary *values, CGFloat x, CGFloat y,
               [NSString stringWithFormat:@"background alpha %.2f, expected %.2f", gBackground.alpha, alpha]);
         NSString *pills = [NSString stringWithFormat:@"%lu of %lu pill views hidden",
                            (unsigned long)hiddenPills(), (unsigned long)gPills.count];
-        if (hidden) check(gPills.count && hiddenPills() == gPills.count, pills);
-        else OUT(@"info  %@", pills);
+        OUT(@"info  %@", pills);
+        if (hidden) check(visiblePills(NO) == 0, @"no black view is drawn over the cutouts");
     });
     waitForScreenshot(name);
 }
@@ -242,13 +243,13 @@ static void traceWindow(Class c) {
 
 // Every pill view that is on screen now, and whether the screen shows it.
 static NSUInteger visiblePills(BOOL print) {
-    Class pill = objc_getClass("_SBGainMapView");
+    Class pill = objc_getClass("_SBGainMapView"), copy = objc_getClass("SBGainMapSubstituteView");
     __block NSUInteger visible = 0;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![NSStringFromClass(scene.class) containsString:@"Aperture"]) continue;
         for (UIWindow *w in ((UIWindowScene *)scene).windows) {
             walk(w, ^(UIView *v) {
-                if (![v isKindOfClass:pill]) return;
+                if (![v isKindOfClass:pill] && ![v isKindOfClass:copy]) return;
                 BOOL drawnHidden = NO;
                 for (UIView *p = v; p; p = p.superview)
                     if (p.layer.presentationLayer ? p.layer.presentationLayer.hidden : p.hidden) drawnHidden = YES;
@@ -295,17 +296,21 @@ static void dumpPainted(NSString *title) {
 static void persistence(void) {
     OUT(@"\n== persistence: iOS after the \"i\" look");
     onMain(^{
-        Class pill = objc_getClass("_SBGainMapView");
-        traceBool(pill, @selector(setHidden:));
-        traceWindow(pill);
+        for (NSString *name in @[@"_SBSystemApertureGainMapView", @"_SBSystemApertureMagiciansCurtainView",
+                                 @"_SBGainMapView", @"SBGainMapSubstituteView"]) {
+            Class c = NSClassFromString(name);
+            if (!c) { OUT(@"info  no class %@", name); continue; }
+            traceBool(c, @selector(setHidden:));
+            traceWindow(c);
+        }
         gTrace = 60;
     });
     runScript(@{@"isUseDefault": @"false", @"isILook": @"true"});
     sleep(2);
     onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after applying"); dumpPainted(@"with the i look"); });
     onMain(^{ // the worst iOS can do to a view we hid, and a pill it creates later
-        for (UIView *p in gPills) p.hidden = NO;
-        UIView *fresh = [[objc_getClass("_SBGainMapView") alloc] initWithFrame:CGRectMake(100, 100, 126, 37)];
+        for (UIView *p in gPills) { p.hidden = NO; p.superview.hidden = NO; }
+        UIView *fresh = [[objc_getClass("_SBSystemApertureGainMapView") alloc] initWithFrame:CGRectMake(100, 100, 126, 37)];
         [gIsland.view addSubview:fresh];
         fresh.tag = 777;
     });

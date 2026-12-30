@@ -31,10 +31,9 @@
     var MAX_VIEWS = 400;
     var MAX_LEVELS = 14;
     var MAX_CONTROLLERS = 24;
-    // Everything iOS paints black over the cutouts: the pill, its plain black
-    // copy, and the two views that hold them (one stays at the original place).
-    var BLACK_CLASSES = ["_SBGainMapView", "SBGainMapSubstituteView",
-                         "_SBSystemApertureGainMapView", "_SBSystemApertureMagiciansCurtainView"];
+    // The views that iOS paints black over the cutouts while the island is idle.
+    // Each holds the pill (_SBGainMapView) and a plain black copy of it.
+    var BLACK_CLASSES = ["_SBSystemApertureGainMapView", "_SBSystemApertureMagiciansCurtainView"];
     // Marks the views this script hid, so only those are shown again.
     var HIDDEN_TAG = 34306;
 
