@@ -364,7 +364,7 @@ static void runAll(void) {
     scenario(@"1-default", @{}, 0, 44, 0.3, YES);
     scenario(@"2-default-again", @{}, 0, 44, 0.3, YES);
     scenario(@"3-on-top-black", @{@"islandOnTop": @"true", @"islandOpacity": @"1.00"}, 0, 0, 1, YES);
-    scenario(@"4-hidden", @{@"hideIsland": @"true"}, 0, -90, 0, YES);
+    scenario(@"4-hidden", @{@"hideIsland": @"true"}, 0, -3000, 0, YES);
     scenario(@"5-off", @{@"isEnabled": @"false"}, 0, 0, 1, NO);
     // Many changes in a row must not make SpringBoard restart.
     for (int i = 0; i < 6; i++) runScript(i % 2 ? @{@"isEnabled": @"false"} : @{});

@@ -1,4 +1,4 @@
-// mineland.js - mineland for Cyanide (QuickLoader / repo tweak)
+// i-shaped for Cyanide (QuickLoader / repo tweak)
 //
 // Shows the two camera cutouts of the iPhone Air separately (the "i" look) and
 // makes the Dynamic Island see-through. Based on the jailbreak tweak "mineland"
@@ -15,13 +15,12 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOnTop | Island on Top | false
-// @param: switch | hideIsland | Hide Island | false
-// @param: text | testMode | Opacity Test (1, 2 or 3) | 1
+// @param: switch | hideIsland | Disable Island | false
 
 (function () {
     "use strict";
 
-    var VERSION = "2.3.0";
+    var VERSION = "2.4.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13500;
@@ -43,13 +42,13 @@
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
-    var BELOW = 44, AWAY = -90;
+    var BELOW = 44, AWAY = OFF_SCREEN;
 
     var startedAt = Date.now();
 
     // ---------------------------------------------------------------- helpers
 
-    function say(text) { log("[mineland] " + text); }
+    function say(text) { log("[i-shaped] " + text); }
 
     function isPtr(v) {
         // Class and object pointers are always above 4 GB on arm64.
@@ -155,7 +154,6 @@
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
-        test:    typeof testMode === "undefined" ? 1 : parseInt(testMode, 10) || 1,
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
 
@@ -310,18 +308,6 @@
         return true;
     }
 
-    // Test 3: changes nothing, only copies a list of the island's views.
-    function copyReport(windows) {
-        var text = ui(cls("NSMutableString"), "string");
-        ui(text, "appendString:", str("mineland " + VERSION + "\n"));
-        windows.forEach(function (win) {
-            ui(text, "appendString:", str("\n== island window\n"));
-            if (has(win, "recursiveDescription")) ui(text, "appendString:", ui(win, "recursiveDescription"));
-        });
-        ui(ui(cls("UIPasteboard"), "generalPasteboard"), "setString:", text);
-        say("report copied, " + toInt(call(text, "length")) + " characters. Paste it to share it");
-    }
-
     // The black outline, and the black shapes that iOS shows for a moment when
     // the island empties and while Siri is open. The setting covers islands that
     // iOS creates later.
@@ -337,7 +323,7 @@
             list.forEach(function (container) {
                 if (!timeLeft()) return;
                 var shape = readVariable(container, containerClass, key);
-                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled && !(opt.test === 2 && key === "blobEnablingBlackFillView"));
+                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
             });
         });
     }
@@ -375,18 +361,14 @@
         var scenes = sceneList();
         var curtains = [];
         var windows = findWindows(scenes);
-        if (opt.test === 3) { copyReport(windows); say("done in " + (Date.now() - startedAt) + " ms"); return; }
         var controllers = findControllers(windows, scenes, controllerClass, curtains);
         if (!controllers.length) {
             throw new Error("the Dynamic Island is not running; nothing changed");
         }
 
         var problems = [];
-        // iOS's own background shows while the island moves. Test 2 keeps it while the
-        // island is still too, but then it also shows while the island is empty.
-        var y = wantedOffset(), own = opt.enabled && opt.test === 2, still = stillAlpha();
-        var alpha = own ? still : movingAlpha();
-        if (!applyTint(own ? 0 : still)) problems.push("opacity not changed");
+        var y = wantedOffset(), still = stillAlpha(), alpha = movingAlpha();
+        if (!applyTint(still)) problems.push("opacity not changed");
         var moved = 0, pills = 0;
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
