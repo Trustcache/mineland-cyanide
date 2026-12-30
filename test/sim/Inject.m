@@ -208,6 +208,110 @@ static void scenario(NSString *name, NSDictionary *values, CGFloat x, CGFloat y,
     waitForScreenshot(name);
 }
 
+#pragma mark - What iOS does to the pill after it was hidden
+
+static int gTrace;   // lines left to log
+
+static void traceCall(UIView *v, NSString *what) {
+    if (gTrace <= 0) return;
+    gTrace--;
+    NSMutableArray *names = [NSMutableArray array];
+    for (NSString *line in NSThread.callStackSymbols) {
+        NSRange r = [line rangeOfString:@"[" options:0];
+        if (r.location != NSNotFound && ![line containsString:@"inject.dylib"] && names.count < 5)
+            [names addObject:[line substringFromIndex:r.location]];
+    }
+    OUT(@"trace %p %@ <- %@", v, what, [names componentsJoinedByString:@" <- "]);
+}
+
+static void traceBool(Class c, SEL s) {
+    Method m = class_getInstanceMethod(c, s);
+    void (*orig)(id, SEL, BOOL) = (void (*)(id, SEL, BOOL))method_getImplementation(m);
+    class_replaceMethod(c, s, imp_implementationWithBlock(^(UIView *v, BOOL b) {
+        traceCall(v, [NSString stringWithFormat:@"%@ %d", NSStringFromSelector(s), b]);
+        orig(v, s, b);
+    }), method_getTypeEncoding(m));
+}
+
+static void traceWindow(Class c) {
+    SEL s = @selector(didMoveToWindow);
+    Method m = class_getInstanceMethod(c, s);
+    void (*orig)(id, SEL) = (void (*)(id, SEL))method_getImplementation(m);
+    class_replaceMethod(c, s, imp_implementationWithBlock(^(UIView *v) {
+        traceCall(v, v.window ? @"entered a window" : @"left its window");
+        orig(v, s);
+    }), method_getTypeEncoding(m));
+}
+
+// Every pill view that is on screen now, and whether the screen shows it.
+static NSUInteger visiblePills(BOOL print) {
+    Class pill = objc_getClass("_SBGainMapView");
+    __block NSUInteger visible = 0;
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![NSStringFromClass(scene.class) containsString:@"Aperture"]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+            walk(w, ^(UIView *v) {
+                if (![v isKindOfClass:pill]) return;
+                BOOL drawnHidden = v.layer.presentationLayer ? v.layer.presentationLayer.hidden : v.hidden;
+                if (!drawnHidden) visible++;
+                if (!print) return;
+                NSMutableString *path = [NSMutableString string];
+                for (UIView *p = v; p && p != w; p = p.superview)
+                    [path appendFormat:@" < %@%@%@", p.class, p.hidden ? @"(hidden)" : @"",
+                        p.alpha < 1 ? [NSString stringWithFormat:@"(alpha %.2f)", p.alpha] : @""];
+                OUT(@"info  pill %p %@ hidden=%d drawnHidden=%d anims=%@%@", v,
+                    NSStringFromCGRect([v convertRect:v.bounds toView:nil]), v.hidden, drawnHidden,
+                    [v.layer.animationKeys componentsJoinedByString:@","], path);
+            });
+        }
+    }
+    return visible;
+}
+
+static void persistence(void) {
+    OUT(@"\n== persistence: iOS after the \"i\" look");
+    onMain(^{
+        Class pill = objc_getClass("_SBGainMapView");
+        traceBool(pill, @selector(setHidden:));
+        traceWindow(pill);
+        gTrace = 60;
+    });
+    runScript(@{@"isILook": @"true"});
+    sleep(2);
+    onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after applying"); });
+    onMain(^{ // the worst iOS can do to a view we hid, and a pill it creates later
+        for (UIView *p in gPills) p.hidden = NO;
+        UIView *fresh = [[objc_getClass("_SBGainMapView") alloc] initWithFrame:CGRectMake(100, 100, 126, 37)];
+        [gIsland.view addSubview:fresh];
+        fresh.tag = 777;
+    });
+    sleep(1);
+    onMain(^{
+        check(visiblePills(YES) == 0, @"no pill is drawn after iOS switched them on again and made a new one");
+        [[gIsland.view viewWithTag:777] removeFromSuperview];
+        id lock = [objc_getClass("SBLockScreenManager") valueForKey:@"sharedInstance"];
+        SEL l = NSSelectorFromString(@"lockUIFromSource:withOptions:");
+        OUT(@"info  locking: %d", [lock respondsToSelector:l]);
+        if ([lock respondsToSelector:l]) ((void (*)(id, SEL, int, id))objc_msgSend)(lock, l, 1, nil);
+    });
+    sleep(4);
+    onMain(^{
+        check(visiblePills(YES) == 0, @"no pill is drawn on the Lock Screen");
+        id lock = [objc_getClass("SBLockScreenManager") valueForKey:@"sharedInstance"];
+        SEL u = NSSelectorFromString(@"unlockUIFromSource:withOptions:");
+        if ([lock respondsToSelector:u]) ((void (*)(id, SEL, int, id))objc_msgSend)(lock, u, 1, nil);
+    });
+    sleep(4);
+    onMain(^{ check(visiblePills(NO) == 0, @"no pill is drawn after unlocking"); });
+    waitForScreenshot(@"8-events");   // the host opens an app here
+    sleep(3);
+    onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after opening an app"); gTrace = 0; });
+    waitForScreenshot(@"9-in-app");
+    runScript(@{@"isUseDefault": @"false"});
+    sleep(1);
+    onMain(^{ check(visiblePills(YES) > 0, @"the pill comes back when everything is off"); });
+}
+
 static void runAll(void) {
     __block CGFloat w = 0;
     __block NSUInteger hiddenBefore = 0;
@@ -239,6 +343,7 @@ static void runAll(void) {
     scenario(@"6-i-look", @{@"isILook": @"true"}, 0, 44, 1, YES);
     scenario(@"7-all-off", @{@"isUseDefault": @"false"}, 0, 0, 1, NO);
     onMain(^{ check(hiddenPills() == hiddenBefore, @"pill views are back to how iOS had them"); });
+    persistence();
 }
 
 __attribute__((constructor)) static void start(void) {

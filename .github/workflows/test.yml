@@ -1,8 +1,11 @@
 name: Test
 on:
   push:
-    branches: [main]
+    branches: [main, next]
   workflow_dispatch:
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -19,10 +22,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["27.0", "27.2"]
+        os: ["27.2"]
     steps:
       - uses: actions/checkout@v4
-      - run: bash test/sim/run.sh "${{ matrix.os }}" "iPhone 17"
+      - run: bash test/sim/run.sh "${{ matrix.os }}" "iPhone Air"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

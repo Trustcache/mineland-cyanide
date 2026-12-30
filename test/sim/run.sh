@@ -39,6 +39,7 @@ for _ in $(seq 1 300); do
     name="$(basename "$ready" .ready)"
     [ -e "$OUT/$name.go" ] && continue
     xcrun simctl io "$UDID" screenshot --mask=ignored "$OUT/$name.png" >/dev/null 2>&1 || true
+    [ "$name" = 8-events ] && { xcrun simctl launch "$UDID" com.apple.Preferences || true; }
     touch "$OUT/$name.go"
   done
   [ -e "$OUT/finished" ] || [ -e "$OUT/crashed" ] && break
@@ -50,6 +51,12 @@ if [ ! -s "$OUT/result.txt" ]; then
   exit 1
 fi
 cat "$OUT/result.txt"
+# Small pictures of the top of the screen, readable from the log.
+for name in 0-before 1-default 6-i-look 9-in-app; do
+  [ -s "$OUT/$name.png" ] || continue
+  sips -c 520 1260 --cropOffset 0 0 -Z 420 -s format jpeg -s formatOptions 45 "$OUT/$name.png" --out "$OUT/$name.jpg" >/dev/null || continue
+  echo "PICTURE $name $(base64 -i "$OUT/$name.jpg" | tr -d '\n')"
+done
 if [ ! -e "$OUT/finished" ]; then
   echo "SpringBoard stopped during the test"
   find ~/Library/Logs/DiagnosticReports -name 'SpringBoard*' -newer "$OUT/inject.dylib" -exec cp {} "$OUT/" \; || true

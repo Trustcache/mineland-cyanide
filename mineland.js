@@ -25,7 +25,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.1.0";
+    var VERSION = "1.2.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
@@ -280,6 +280,25 @@
         return true;
     }
 
+    // iOS switches the pill back on whenever it lays the island out again, and a
+    // script cannot hook that. An animation that never ends overrides the value
+    // iOS sets, so the pill stays hidden until the animation is removed.
+    function hideAnimation() {
+        var anim = ui(r_class("CABasicAnimation"), "animationWithKeyPath:", str("hidden"));
+        if (!isPtr(anim)) return "0x0";
+        var yes = number(1);
+        ui(anim, "setFromValue:", yes);
+        ui(anim, "setToValue:", yes);
+        ui(anim, "setValue:forKey:", number(1000000), str("duration"));
+        ui(anim, "setRemovedOnCompletion:", 0);
+        return anim;
+    }
+
+    // UIKit sends this to every pill view that iOS creates later.
+    function hideFutureOnes(pillClass, hidden) {
+        ui(ui(pillClass, "appearance"), "setHidden:", hidden ? 1 : 0);
+    }
+
     // Hides (or shows again) every _SBGainMapView: the black pill itself.
     function applyHide(windows) {
         var pillClass = r_class("_SBGainMapView");
@@ -287,6 +306,7 @@
         if (!isPtr(pillClass) || !windows.length) return result;
 
         var checked = 0;
+        var anim = opt.hide ? hideAnimation() : "0x0";
         windows.forEach(function (win) {
             var level = ui(win, "subviews");
             for (var depth = 0; depth < MAX_LEVELS; depth++) {
@@ -300,11 +320,18 @@
                     result.found++;
                     var hidden = toBool(ui(view, "isHidden"));
                     var ours = toInt(ui(view, "tag")) === HIDDEN_TAG;
-                    if (opt.hide && !hidden) {
-                        ui(view, "setTag:", HIDDEN_TAG);
-                        ui(view, "setHidden:", 1);
-                        result.changed++;
-                    } else if (!opt.hide && ours) {
+                    if (opt.hide) {
+                        // Ours again after iOS showed it, or for the first time.
+                        if (!hidden) {
+                            ui(view, "setTag:", HIDDEN_TAG);
+                            ui(view, "setHidden:", 1);
+                            result.changed++;
+                        }
+                        if (!hidden || ours) {
+                            ui(ui(view, "layer"), "addAnimation:forKey:", anim, str("mineland.hide"));
+                        }
+                    } else if (ours) {
+                        ui(ui(view, "layer"), "removeAnimationForKey:", str("mineland.hide"));
                         ui(view, "setHidden:", 0);
                         ui(view, "setTag:", 0);
                         result.changed++;
@@ -315,6 +342,8 @@
             }
             result.complete = false;
         });
+        if (opt.hide && result.found) hideFutureOnes(pillClass, true);
+        else if (!opt.hide && result.changed) hideFutureOnes(pillClass, false);
         return result;
     }
 

@@ -49,7 +49,7 @@ Uninstalling alone does not move the island back until you respring.
 - **Upside-down options are not included.** They need method hooks, which Cyanide scripts cannot do. For
   the first one, use Cyanide's own **Settings → Lara → Upside Down**. "Fix Dynamic Island rotate" has no
   replacement.
-- It is applied once, not on every redraw. If iOS rebuilds the island and the pill comes back, apply again.
+- The original hides the pill again on every redraw. Here a permanent animation keeps it hidden instead.
 - Use Default Setup starts switched on, so that installing the tweak does something.
 - Offset X defaults to 0, as the original's settings page shows. Its code used 20.
 
