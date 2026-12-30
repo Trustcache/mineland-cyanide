@@ -1,22 +1,21 @@
 # mineland for Cyanide
 
-[mineland](https://github.com/34306/mineland) as a repo tweak for
-[Cyanide](https://github.com/kolbicz/Cyanide-terminus). It lowers the Dynamic Island, hides its black
-pill or makes it transparent.
+A repo tweak for [Cyanide](https://github.com/kolbicz/Cyanide-terminus), made for the **iPhone Air** on iOS
+27.0 to 27.3. It removes the black pill, so that you see the two real camera cutouts (the "i" look), and
+makes the Dynamic Island see-through and moves it just below them. Based on
+[mineland](https://github.com/34306/mineland).
 
 ## Install
 
-1. **iPhone with a notch:** turn on Dynamic Island first, in Cyanide under **Settings → MobileGestalt →
-   Dynamic Island**, then respring.
-2. In Cyanide, open **Sources**, tap **+** and add:
+1. In Cyanide, open **Sources**, tap **+** and add:
 
    ```
    https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/repo.json
    ```
 
    No Sources tab? Turn on **Settings → Launch Options → Repo sources**.
-3. Open **mineland for Cyanide → mineland**, set the options, install it and run the queue.
-4. Check the **Log** tab. `[mineland] done in … ms` means it worked. `[mineland] ERROR: …` says what went
+2. Open **mineland for Cyanide → mineland**, set the options, install it and run the queue.
+3. Check the **Log** tab. `[mineland] done in … ms` means it worked. `[mineland] ERROR: …` says what went
    wrong. Go by the log: Cyanide shows a script as applied even when it reports an error.
 
 Cyanide runs one repo tweak at a time, so installing mineland replaces another JavaScript tweak.
@@ -25,44 +24,32 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| Default Settings | Moves the island down by 6.5 % of the screen width. Ignores all other options | on |
-| "i" Look | Shows both cutouts of the iPhone Air separately. The island goes below them, see-through and without its black outline. Uses only the options that start with "i" | off |
-| "i": Opacity | How dark the island's background is, from 0 (clear) to 1 (black) | 0.3 |
-| "i": Island on Top | Leaves the island at Apple's place, around the cutouts. With another model's island size, icons can end up behind a cutout | off |
-| "i": Hide Island | Moves the island off the screen. The camera and microphone dot may go with it | off |
-| "i": Keep in Siri | Adds a second layer above Siri that keeps the "i". Siri's own dark background stays | on |
-| "i": Method | How the black pill is removed. 9 works on an iPhone Air: it hides iOS's pill and puts the display in the mode it has while the island is in use. The others are kept for comparison; 1 to 7 left the pill while the island was idle | 9 |
-| Hide Black Pill | Removes the black pill by the method above | off |
-| Transparent | Background fully transparent | off |
-| Custom Opacity, Opacity | Background opacity from 0 to 1 | off, 0.6 |
-| Custom Position, Position X / Y | Moves it by your own number of points. Negative numbers work | off, 0 / 20 |
-| Auto Position, Factor | Moves it down by screen width × factor | off, 0.065 |
-| Debug Report | Copies a list of the island's layers to the clipboard, for bug reports. It can contain text the island shows, such as a song title | off |
+| Enabled | Off puts Apple's island back without a respring | on |
+| Island Opacity | How dark the island's background is, from 0 (clear) to 1 (black) | 0.3 |
+| Island on Top | On: the island stays at Apple's place, around the cutouts. Off: it goes below them. If you changed the island's size with MobileGestalt, icons can end up behind a cutout when this is on | off |
+| Hide Island | Moves the island off the screen. The camera and microphone dot may go with it | off |
 
-Turn **Default Settings** off to use anything else. For the "i" look with your own position, leave "i" Look
-off and turn on Hide Black Pill, Transparent and Custom Position.
-
-To change options, respring, then remove the tweak and install it again; your options are kept. The phone can
-freeze for some seconds while the tweak is applied.
+**To change an option:** change it, tap **Remove**, then **Install**, and run the queue after each. Your options
+are kept. No respring needed. The phone can freeze for some seconds while the tweak is applied.
 
 ## mineland Classic
 
-The same source also lists **mineland Classic**: the first version, preset to a transparent island moved 20
-points up. On an iPhone Air it shows both cutouts while the lock icon is up. Install one of the two at a time.
+The same source also lists **mineland Classic**, with the original tweak's own options: position, opacity and
+transparency. It does not remove the black pill while the island is idle. Install one of the two at a time.
 
 ## Undo
 
-Respring. Nothing is written to disk. A respring or restart also means you have to apply the tweak again.
-Uninstalling alone does not move the island back until you respring.
+Turn **Enabled** off, then **Remove** and **Install**. After that you can remove it for good. Or just respring.
+Removing alone changes nothing on the screen, because Cyanide runs no code of a tweak that it removes.
+
+Nothing is written to disk, so a respring or restart also means you have to apply the tweak again.
 
 ## Differences from the original
 
+- The black pill is removed in another way, because iOS 27 lets the display draw it.
 - **Upside-down options are not included.** They need method hooks, which Cyanide scripts cannot do. For
   the first one, use Cyanide's own **Settings → Lara → Upside Down**. "Fix Dynamic Island rotate" has no
   replacement.
-- The original hides the pill again on every redraw. Here it is moved or emptied once, see "i": Method.
-- Default Settings starts switched on, so that installing the tweak does something.
-- Position X defaults to 0, as the original's settings page shows. Its code used 20.
 
 ## Tests
 

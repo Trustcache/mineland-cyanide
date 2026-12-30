@@ -119,7 +119,7 @@ function world(o = {}) {
     }
     // An object returned on the worker thread is not kept alive by anyone.
     function loose(isMain, s, r) { const x = objs.get(r); if (x && !isMain && s !== "objectAtIndex:") x.freed = 1; return r; }
-    const run = (values = {}) => {
+    const run = (values = {}, script = "") => {
         logs.length = 0; stats.rt = 0; sels.clear();
         const strings = [], timers = [], prefs = {};
         for (const m of RAW.matchAll(/@param: \w+ \| (\w+) \| [^|]+ \| ([^|\n]*)/g)) prefs[m[1]] = m[2].trim();
@@ -131,7 +131,7 @@ function world(o = {}) {
             r_responds: (p, s) => { stats.rt += 3; const x = get(p); return x && (x.cls === "Class" ? C[x.name + " " + s] : find(x, s)) ? 1 : 0; },
             r_msg2: (p, s, a = 0, b = 0) => send(0, p, s, a, b), r_msg2_main: (p, s, a = 0, b = 0) => send(1, p, s, a, b) };
         if (o.slow) { let t = 0; box.Date = { now: () => t += o.slow }; }
-        vm.runInNewContext(compile(RAW, values), box);
+        vm.runInNewContext(script || compile(RAW, values), box);
         const state = () => { assert(strings.every(s => s.freed), "leaked strings"); return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
             shift: black.map(v => v.layer.kp["sublayerTransform.translation.y"]), hid: black.map(v => !!v.layer.anim), fill: black.map(v => v.subs[0].layer.fill !== false), copy: black.map(v => !v.subs[1].layer.anim), own: (curtain.view.layer.subs || []).map(l => [l.mode, l.kp["position.x"], l.kp["position.y"], l.kp["bounds.size.width"]]), scale: top.layer.kp["sublayerTransform.scale.y"], backsHid: [sub, topSub].map(v => !!v.layer.anim), backs: [sub, topSub].map(v => v.layer.kp["sublayerTransform.translation.y"]), back: black.every(v => !v.layer.kp["sublayerTransform.translation.y"] && !v.layer.anim && !v.hidden), clip: board.text, fillHid: !!fill.layer.anim, raised: [raised.alpha, !!raised.layer.anim], siri: (dot.layer.subs || []).map(l => [l.mode, l.kp["position.x"], l.kp["position.y"]]), dotSame: !dot.hidden && dot.alpha === 1 && !dot.layer.anim, borders: [settings.border, !border.layer.anim], log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
             change: v => { logs.length = 0; stats.rt = 0; Object.assign(prefs, v); timers.forEach(f => f && f()); return state(); } }; };
@@ -143,35 +143,28 @@ function world(o = {}) {
 const near = (a, b) => assert(Math.abs(a - b) < 0.001, a + " != " + b);
 const ok = r => { assert.match(r.log, /done in/); assert.doesNotMatch(r.log, /ERROR/); return r; };
 const err = (r, re) => { assert.match(r.log, re); assert.doesNotMatch(r.log, /done in/); return r; };
-const OFF = { isUseDefault: "false" };
-const ALL = { isILook: "true", isHide: "true", isCustomPosition: "true", valueX: "70", valueY: "99", isScalePosition: "true", percent: "0.5", isCustomAlpha: "true", valueAlpha: "0.20", isTransparent: "true" };
+const START = JSON.stringify((({ log, rt, live, ...r }) => r)(world().run({}, "log('done in 0')")));
+const same = r => { const { log, rt, live, ...rest } = r; assert.equal(JSON.stringify(rest), START); };
+const classic = (name, fn) => { RAW = read("classic.js"); try { fn(); } finally { RAW = read("mineland.js"); } };
+const C = { isUseDefault: "false", isCustomPosition: "false", isTransparent: "false" };
 const tests = {
-    "default setup moves down 6.5 % of the width": () => { const r = ok(world().run()); near(r.y, 25.545); near(r.x, 0); near(r.alpha, 1); assert(r.back); },
-    "applying twice does not add up": () => { const w = world(); w.run(); near(ok(w.run()).y, 25.545); },
-    "landscape still uses the portrait width": () => near(ok(world({ w: 852, h: 393 }).run()).y, 25.545),
-    "custom position, negative and comma decimals": () => { const r = ok(world().run({ ...OFF, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); },
-    "scale by factor": () => near(ok(world().run({ ...OFF, isScalePosition: "true", percent: "0.1" })).y, 39.3),
-    "default settings ignore everything else": () => { const r = ok(world().run({ isUseDefault: "true", ...ALL })); near(r.x, 0); near(r.y, 25.545); near(r.alpha, 1); assert(r.back); assert.match(r.log, /ignored/); },
-    "\"i\" look: see-through below the cutouts, without borders": () => { const w = world(), r = ok(w.run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, 44); near(r.alpha, 0.3); assert.deepEqual(r.raised, [0.3, false]); assert(r.fillHid); { const c = ok(w.run({ ...OFF, isILook: "true", islandOpacity: "0.00" })); near(c.alpha, 0); assert.deepEqual(c.raised, [0, true]); } assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert.deepEqual(r.own, [["gainBorderRenderFill", 230, 38.5, 40]]); assert(r.hid.every(Boolean) && r.backsHid.every(Boolean)); assert.deepEqual(r.borders, [false, false]); near(ok(w.run({ ...OFF, isILook: "true", islandOnTop: "true" })).y, 0); near(ok(w.run({ ...OFF, isILook: "true", hideIsland: "true" })).y, -90); assert.deepEqual(ok(world().run()).borders, [true, true]); assert.deepEqual(ok(w.run()).raised, [1, false]); near(ok(w.run({ ...OFF, isCustomAlpha: "true", valueAlpha: "0.30" })).raised[0], 0.3); },
-    "cutout methods 1 to 7, one after the other, then off (8 to 10 included)": () => { const w = world(), go = m => ok(w.run({ ...OFF, isHide: "true", cutoutMethod: m })); let r = go("1"); assert.deepEqual(r.shift, [-60, -60, -60]); r = go("2"); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert(!r.hid.some(Boolean)); r = go("4"); assert(r.hid.every(Boolean)); assert.deepEqual(r.own, [[null, 210, 38.5, 126]]); r = go("5"); assert(!r.hid.some(Boolean)); assert.equal(r.own.length, 1); assert.equal(r.own[0][0], "gainFill"); r = go("6"); assert.equal(r.own.length, 0); near(r.scale, 0.2); near(r.shift[2], (38.3 - 426) * 0.8); r = go("7"); near(r.scale, 1); assert.deepEqual(r.own, [["gainFill", 210, -16.5, 126]]); r = go("3"); assert.deepEqual(r.shift, [0, 0, 0]); assert(!r.fill.some(Boolean) && !r.copy.some(Boolean)); const off = ok(w.run()); assert(off.back && !off.own.length); r = go("9"); assert.deepEqual(r.own, [["gainBorderRenderFill", 230, 38.5, 40]]); assert(r.backsHid.every(Boolean)); r = go("10"); assert.deepEqual(r.own, [["none", 210, 38.5, 126]]); r = go("5"); assert(!r.backsHid.some(Boolean)); assert.equal(go("x").own[0][0], "gainBorderRenderFill"); assert.equal(go("8").own[0][0], "gainBorder"); assert(ok(w.run()).back); },
-    "custom wins over scale": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", isScalePosition: "true" })).y, 20),
-    "bad and empty text fall back": () => { for (const v of ["", "abc", "1e9", "--4"]) near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: v })).y, 20); },
-    "zero stays zero": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: "0" })).y, 0),
-    "transparent, custom alpha, custom wins": () => { near(world().run({ ...OFF, isTransparent: "true" }).alpha, 0); near(world().run({ ...OFF, isCustomAlpha: "true", valueAlpha: "0.30" }).alpha, 0.3); near(world().run({ ...OFF, isCustomAlpha: "true", isTransparent: "true" }).alpha, 0.6); },
-    "the \"i\" stays during Siri, once, and can be switched off": () => { const w = world(), on = { ...OFF, isILook: "true" }; let r = ok(w.run(on)); assert.deepEqual(r.siri, [["gainBorderRenderFill", 230, 38.5]]); assert(r.dotSame); assert.equal(ok(w.run(on)).siri.length, 1); r = ok(w.run({ ...on, siriLook: "false" })); assert.equal(r.siri.length, 0); assert.equal(r.own.length, 1); ok(w.run(on)); assert.equal(ok(w.run()).siri.length, 0); assert.equal(ok(world({ noDot: true }).run(on)).own.length, 1); },
-    "everything off restores Apple's look": () => { const w = world(); w.run({ ...OFF, isHide: "true", isTransparent: "true" }); const r = ok(w.run(OFF)); near(r.y, 0); near(r.alpha, 1); assert(r.back); },
-    "fallback through SpringBoard": () => near(ok(world({ detached: true }).run()).y, 25.545),
-    "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 25.545),
-    "a missing black view is skipped": () => { const r = ok(world({ noHigh: true }).run({ ...OFF, isHide: "true" })); assert.match(r.log, /no highLevelMagiciansCurtainView/); assert.deepEqual(r.shift, [-3000, 0, -3000]); },
-    "debug report lands on the clipboard": () => { const r = ok(world().run({ debugReport: "true" })); assert.match(r.clip, /mineland 1[^]*<SBSystemApertureWindow>[^]*all windows/); assert.equal(world().run().clip, null); },
-    "classic starts as the transparent island 20 points up": () => { RAW = read("classic.js"); try { const r = ok(world({ w: 420, h: 912 }).run()); near(r.x, 0); near(r.y, -20); near(r.alpha, 0); assert(r.back); assert.equal(r.live, 0); } finally { RAW = read("mineland.js"); } },
-    "no timers are left running": () => assert.equal(world().run({ ...OFF, isILook: "true" }).live, 0),
+    "the \"i\" look, as in 1.9.0": () => { const r = ok(world().run()); near(r.x, 0); near(r.y, 44); near(r.alpha, 0.3); assert.deepEqual(r.raised, [0.3, false]); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert(r.hid.every(Boolean) && r.backsHid.every(Boolean)); assert.deepEqual(r.own, [["gainBorderRenderFill", 230, 38.5, 40]]); assert.deepEqual(r.siri, [["gainBorderRenderFill", 230, 38.5]]); assert.deepEqual(r.borders, [false, false]); assert(r.fillHid && r.dotSame); },
+    "island on top, hidden, clear, black": () => { const w = world(); near(ok(w.run({ islandOnTop: "true" })).y, 0); let r = ok(w.run({ hideIsland: "true", islandOnTop: "true" })); near(r.y, -90); near(r.alpha, 0); r = ok(w.run({ islandOpacity: "0.00" })); near(r.alpha, 0); assert.deepEqual(r.raised, [0, true]); r = ok(w.run({ islandOpacity: "1.00" })); near(r.alpha, 1); assert.deepEqual(r.raised, [1, false]); },
+    "applying again changes nothing": () => { const w = world(), a = ok(w.run()), b = ok(w.run()); assert.equal(JSON.stringify({ ...a, rt: 0, log: 0 }), JSON.stringify({ ...b, rt: 0, log: 0 })); },
+    "Enabled off gives the untouched island back": () => { for (const v of [{}, { islandOpacity: "0.00" }, { hideIsland: "true" }, { islandOnTop: "true" }]) { const w = world(); ok(w.run(v)); same(ok(w.run({ ...v, isEnabled: "false" }))); } same(ok(world().run({ isEnabled: "false" }))); },
+    "fallback through SpringBoard": () => near(ok(world({ detached: true }).run()).y, 44),
+    "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 44),
+    "a missing black view is skipped": () => { const r = ok(world({ noHigh: true }).run()); assert.match(r.log, /no highLevelMagiciansCurtainView/); assert.deepEqual(r.shift, [-3000, 0, -3000]); },
+    "no window above Siri": () => assert.equal(ok(world({ noDot: true }).run()).own.length, 1),
+    "no timers are left running": () => assert.equal(world().run().live, 0),
     "island not running": () => err(world({ noIsland: true }).run(), /not running/),
     "class missing": () => err(world({ noClass: true }).run(), /no Dynamic Island code/),
     "unchecked iOS version": () => { err(world({ ios: "28.0" }).run(), /not checked on iOS 28/); err(world({ ios: "26.5" }).run(), /not checked/); },
     "view not loaded": () => err(world({ notLoaded: true }).run(), /not loaded yet/),
-    "slow phone stops before the 15 s limit": () => err(world({ slow: 2500 }).run({ ...OFF, isHide: "true" }), /ERROR/),
-    "cost": () => { const r = ok(world({ extra: 60 }).run({ ...OFF, isILook: "true" })); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 12.6); },
+    "slow phone stops before the 15 s limit": () => err(world({ slow: 2500 }).run(), /ERROR/),
+    "cost": () => { const w = world({ extra: 60 }); for (const v of [{}, { isEnabled: "false" }]) { const r = ok(w.run(v)); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 12.6); } },
+    "classic: starts transparent, 20 points up": () => classic("", () => { const r = ok(world({ w: 420, h: 912 }).run()); near(r.x, 0); near(r.y, -20); near(r.alpha, 0); assert(r.back); assert.equal(r.live, 0); }),
+    "classic: position, scale, alpha": () => classic("", () => { near(ok(world().run({ ...C, isUseDefault: "true" })).y, 25.545); const r = ok(world().run({ ...C, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); near(ok(world().run({ ...C, isScalePosition: "true", percent: "0.1" })).y, 39.3); near(ok(world().run({ ...C, isCustomAlpha: "true", valueAlpha: "0.30" })).alpha, 0.3); }),
 };
 let bad = 0;
 for (const [name, fn] of Object.entries(tests)) { try { fn(); console.log("ok    " + name); } catch (e) { bad++; console.log("FAIL  " + name + "\n      " + (e.stack || e)); } }

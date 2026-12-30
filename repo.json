@@ -5,8 +5,8 @@
     {
       "id": "trustcache.mineland",
       "name": "mineland",
-      "description": "Moves the Dynamic Island, hides its black pill (the \"i\" look on iPhone Air) or makes it transparent. To change an option, remove it, respring and install it again.",
-      "version": "1.9.0",
+      "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with a see-through Dynamic Island below them. To change an option: change it, Remove, then Install. No respring needed.",
+      "version": "2.0.0",
       "author": "34306, Duy Tran Khanh",
       "symbol": "platter.filled.top.iphone",
       "minIOS": "27.0",
@@ -18,7 +18,7 @@
     {
       "id": "trustcache.mineland-classic",
       "name": "mineland Classic",
-      "description": "The first version, preset to a transparent island that shows both cutouts of the iPhone Air while the Lock Screen's lock icon is up. Respring to undo.",
+      "description": "The original mineland's options: move the island, or make it transparent. Does not remove the black pill while the island is idle. Respring to undo.",
       "version": "1.0.0",
       "author": "34306, Duy Tran Khanh",
       "symbol": "lock.iphone",

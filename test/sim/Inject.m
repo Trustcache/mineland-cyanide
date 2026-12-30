@@ -306,7 +306,7 @@ static void persistence(void) {
         }
         gTrace = 60;
     });
-    runScript(@{@"isUseDefault": @"false", @"isILook": @"true"});
+    runScript(@{});
     sleep(2);
     onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after applying"); dumpPainted(@"with the i look"); });
     onMain(^{ // the worst iOS can do to a view we hid, and a pill it creates later
@@ -338,9 +338,9 @@ static void persistence(void) {
     sleep(3);
     onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after opening an app"); gTrace = 0; });
     waitForScreenshot(@"9-in-app");
-    runScript(@{@"isUseDefault": @"false"});
+    runScript(@{@"isEnabled": @"false"});
     sleep(1);
-    onMain(^{ check(visiblePills(YES) > 0, @"the pill comes back when everything is off"); });
+    onMain(^{ check(visiblePills(YES) > 0, @"the pill comes back when Enabled is off"); });
 }
 
 static void runAll(void) {
@@ -359,21 +359,17 @@ static void runAll(void) {
     check(gBackground != nil, @"background view exists");
     if (!gIsland || !gBackground) return;
 
-    CGFloat d = w * 0.065;
     onMain(^{ dumpPainted(@"before"); });
     waitForScreenshot(@"0-before");
-    scenario(@"1-default", @{}, 0, d, 1, NO);
-    scenario(@"2-default-again", @{}, 0, d, 1, NO);
-    scenario(@"3-custom-position",
-             @{@"isUseDefault": @"false", @"isCustomPosition": @"true", @"valueX": @"-20", @"valueY": @"150"},
-             -20, 150, 1, NO);
-    scenario(@"4-transparent-hidden", @{@"isUseDefault": @"false", @"isTransparent": @"true", @"isHide": @"true"}, 0, 0, 0, YES);
-    scenario(@"5-scale-and-alpha",
-             @{@"isUseDefault": @"false", @"isScalePosition": @"true", @"percent": @"0.2",
-               @"isCustomAlpha": @"true", @"valueAlpha": @"0.30"},
-             0, w * 0.2, 0.3, NO);
-    scenario(@"6-i-look", @{@"isUseDefault": @"false", @"isILook": @"true"}, 0, 44, 0, YES);
-    scenario(@"7-all-off", @{@"isUseDefault": @"false"}, 0, 0, 1, NO);
+    scenario(@"1-default", @{}, 0, 44, 0.3, YES);
+    scenario(@"2-default-again", @{}, 0, 44, 0.3, YES);
+    scenario(@"3-on-top-black", @{@"islandOnTop": @"true", @"islandOpacity": @"1.00"}, 0, 0, 1, YES);
+    scenario(@"4-hidden", @{@"hideIsland": @"true"}, 0, -90, 0, YES);
+    scenario(@"5-off", @{@"isEnabled": @"false"}, 0, 0, 1, NO);
+    // Many changes in a row must not make SpringBoard restart.
+    for (int i = 0; i < 6; i++) runScript(i % 2 ? @{@"isEnabled": @"false"} : @{});
+    scenario(@"6-i-look", @{}, 0, 44, 0.3, YES);
+    scenario(@"7-off", @{@"isEnabled": @"false"}, 0, 0, 1, NO);
     onMain(^{ check(hiddenPills() == hiddenBefore, @"pill views are back to how iOS had them"); });
     persistence();
 }
