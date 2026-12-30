@@ -14,10 +14,16 @@ xcrun clang -arch arm64 -isysroot "$SDK" -mios-simulator-version-min=17.0 -fobjc
   -framework Foundation -o "$OUT/inject.dylib" "$ROOT/test/sim/Inject.m"
 codesign -s - -f "$OUT/inject.dylib"
 
-RUNTIME="$(xcrun simctl list runtimes -j | OS="$OS" python3 -c '
+# A version can be installed twice, once only for the iPhone Duo: pick the
+# runtime that supports this device.
+RUNTIME="$(xcrun simctl list runtimes -j | OS="$OS" DEVICE="$DEVICE" python3 -c '
 import json, os, sys
-print(next(r["identifier"] for r in json.load(sys.stdin)["runtimes"]
-           if r["version"].startswith(os.environ["OS"]) and r.get("platform") == "iOS"))')"
+want = [r for r in json.load(sys.stdin)["runtimes"]
+        if r["version"].startswith(os.environ["OS"]) and r.get("platform") == "iOS"]
+for r in want:
+    print(r["identifier"], r["version"], [d["name"] for d in r.get("supportedDeviceTypes", [])][-8:], file=sys.stderr)
+print(next(r["identifier"] for r in want
+           if any(d["name"] == os.environ["DEVICE"] for d in r.get("supportedDeviceTypes", []))))')"
 UDID="$(xcrun simctl create mineland "$DEVICE" "$RUNTIME")"
 echo "$DEVICE, $RUNTIME, $UDID"
 xcrun simctl boot "$UDID"
