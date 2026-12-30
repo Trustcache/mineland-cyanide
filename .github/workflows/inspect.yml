@@ -1,0 +1,17 @@
+name: Inspect
+on:
+  push:
+    branches: [inspect]
+permissions:
+  contents: read
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [code, views]
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash test/inspect/run.sh ${{ matrix.part }}
