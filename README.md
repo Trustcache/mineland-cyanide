@@ -32,6 +32,7 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 | Position by Screen Size, Factor | Moves it down by screen width × factor | off, 0.065 |
 | Custom Alpha, Alpha | Background opacity from 0 to 1 | off, 0.6 |
 | Dynamic Island Transparent | Background fully transparent | off |
+| Copy Debug Report | Copies a list of the island's layers to the clipboard, for bug reports. It can contain text the island shows, such as a song title | off |
 
 Turn **Default Settings** off to use anything else. For the "i" look with your own position, leave "i" Look
 off and turn on Hide Black Pill, Dynamic Island Transparent and Custom Position.
@@ -49,7 +50,7 @@ Uninstalling alone does not move the island back until you respring.
 - **Upside-down options are not included.** They need method hooks, which Cyanide scripts cannot do. For
   the first one, use Cyanide's own **Settings → Lara → Upside Down**. "Fix Dynamic Island rotate" has no
   replacement.
-- The original hides the pill again on every redraw. Here a permanent animation keeps it hidden instead.
+- The original hides the pill again on every redraw. Here the black layers are moved off the screen instead.
 - Default Settings starts switched on, so that installing the tweak does something.
 - Offset X defaults to 0, as the original's settings page shows. Its code used 20.
 

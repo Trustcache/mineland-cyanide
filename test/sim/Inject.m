@@ -253,6 +253,7 @@ static NSUInteger visiblePills(BOOL print) {
                 BOOL drawnHidden = NO;
                 for (UIView *p = v; p; p = p.superview)
                     if (p.layer.presentationLayer ? p.layer.presentationLayer.hidden : p.hidden) drawnHidden = YES;
+                if (!CGRectIntersectsRect([v convertRect:v.bounds toView:nil], w.bounds)) drawnHidden = YES;
                 if (!drawnHidden) visible++;
                 if (!print) return;
                 NSMutableString *path = [NSMutableString string];
@@ -311,7 +312,8 @@ static void persistence(void) {
     onMain(^{ // the worst iOS can do to a view we hid, and a pill it creates later
         for (UIView *p in gPills) { p.hidden = NO; p.superview.hidden = NO; }
         UIView *fresh = [[objc_getClass("_SBSystemApertureGainMapView") alloc] initWithFrame:CGRectMake(100, 100, 126, 37)];
-        [gIsland.view addSubview:fresh];
+        UIView *parent = [gIsland valueForKey:@"containerSubBackgroundParent"];
+        [parent ?: gIsland.view addSubview:fresh];
         fresh.tag = 777;
     });
     sleep(1);

@@ -20,23 +20,22 @@
 // @param: switch | isCustomAlpha | Custom Alpha | false
 // @param: slider | valueAlpha | Alpha | 0.60 | 0.0-1.0
 // @param: switch | isTransparent | Dynamic Island Transparent | false
+// @param: switch | debugReport | Copy Debug Report (then paste it) | false
 
 (function () {
     "use strict";
 
-    var VERSION = "1.2.0";
+    var VERSION = "1.3.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
-    var MAX_VIEWS = 400;
-    var MAX_LEVELS = 14;
     var MAX_CONTROLLERS = 24;
-    // The views that iOS paints black over the cutouts while the island is idle.
-    // Each holds the pill (_SBGainMapView) and a plain black copy of it.
-    var BLACK_CLASSES = ["_SBSystemApertureGainMapView", "_SBSystemApertureMagiciansCurtainView"];
-    // Marks the views this script hid, so only those are shown again.
-    var HIDDEN_TAG = 34306;
-
+    // The views that hold everything iOS paints black over the cutouts, by the
+    // variable that points to them (present in every SpringBoard of iOS 27).
+    var ISLAND_BLACK = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
+    var CURTAIN_BLACK = ["curtainView", "highLevelSubBackgroundParent"];
+    // Far enough above the screen that nothing of them can be seen.
+    var OFF_SCREEN = -3000;
     // "i" look: the cutouts of the iPhone Air end about 57 points from the top
     // and the island starts at 20, so 44 puts it clear below them.
     var I_LOOK_OFFSET = 44;
@@ -211,7 +210,9 @@
         return found;
     }
 
-    function findControllers(windows, scenes, controllerClass) {
+    // Returns the island's controllers and adds the curtain's to curtains.
+    function findControllers(windows, scenes, controllerClass, curtains) {
+        var curtainClass = r_class("SBSystemApertureCurtainViewController");
         var found = [];
         var queue = [];
         var seen = 0;
@@ -220,6 +221,7 @@
             var vc = queue.shift();
             seen++;
             if (isKind(vc, controllerClass)) { addOnce(found, vc); continue; }
+            if (isKind(vc, curtainClass)) { addOnce(curtains, vc); continue; }
             each(ui(vc, "childViewControllers"), 8, function (child) { addOnce(queue, child); });
         }
         if (found.length) return found;
@@ -242,7 +244,7 @@
     }
 
     // Reads a private variable with key-value coding. The names used here exist
-    // in SpringBoard on every iOS version this script allows (17.0 to 27.3).
+    // in SpringBoard on every iOS version this script allows (27.0 to 27.3).
     function readVariable(obj, cls, key) {
         if (!toBool(call(cls, "accessInstanceVariablesDirectly"))) return "0x0";
         return ui(obj, "valueForKey:", str(key));
@@ -277,9 +279,10 @@
         return true;
     }
 
-    // iOS switches the pill back on whenever it lays the island out again, and a
-    // script cannot hook that. An animation that never ends overrides the value
-    // iOS sets, so the pill stays hidden until the animation is removed.
+    // iOS shows its black views again whenever it lays the island out, and a
+    // script cannot hook that. So nothing that iOS sets itself is changed:
+    // the contents are shifted off the screen the same way the island is moved,
+    // and an animation that never ends keeps the view hidden as well.
     function hideAnimation() {
         var anim = ui(r_class("CABasicAnimation"), "animationWithKeyPath:", str("hidden"));
         if (!isPtr(anim)) return "0x0";
@@ -291,61 +294,50 @@
         return anim;
     }
 
-    // UIKit sends this to every pill view that iOS creates later.
-    function hideFutureOnes(pillClass, hidden) {
-        ui(ui(pillClass, "appearance"), "setHidden:", hidden ? 1 : 0);
+    // Hides the black views, or gives them back to iOS. Returns how many exist.
+    function applyHide(controllers, curtains, controllerClass) {
+        var viewClass = r_class("UIView");
+        var curtainClass = r_class("SBSystemApertureCurtainViewController");
+        var views = [];
+        function collect(owners, cls, keys) {
+            owners.forEach(function (owner) {
+                keys.forEach(function (key) {
+                    var view = readVariable(owner, cls, key);
+                    if (!isKind(view, viewClass)) { say("no " + key); return; }
+                    if (views.indexOf(view) < 0) { views.push(view); say((opt.hide ? "hiding " : "showing ") + key); }
+                });
+            });
+        }
+        collect(controllers, controllerClass, ISLAND_BLACK);
+        collect(curtains, curtainClass, CURTAIN_BLACK);
+
+        var anim = opt.hide ? hideAnimation() : "0x0";
+        var shift = number(opt.hide ? OFF_SCREEN : 0);
+        views.forEach(function (view) {
+            var layer = ui(view, "layer");
+            ui(layer, "setValue:forKeyPath:", shift, str("sublayerTransform.translation.y"));
+            if (opt.hide) ui(layer, "addAnimation:forKey:", anim, str("mineland.hide"));
+            else ui(layer, "removeAnimationForKey:", str("mineland.hide"));
+        });
+        return views.length;
     }
 
-    // Hides (or shows again) every view of BLACK_CLASSES.
-    function applyHide(windows) {
-        var classes = BLACK_CLASSES.map(r_class).filter(isPtr);
-        var result = { found: 0, changed: 0, complete: true };
-        if (!classes.length || !windows.length) return result;
-
-        var checked = 0;
-        var anim = opt.hide ? hideAnimation() : "0x0";
+    // Puts a description of the island's views on the clipboard.
+    function copyReport(windows) {
+        var text = ui(r_class("NSMutableString"), "string");
+        function add(string) { if (isPtr(string)) ui(text, "appendString:", string); }
+        add(str("mineland " + VERSION + " " + JSON.stringify(opt) + "\n"));
         windows.forEach(function (win) {
-            var level = ui(win, "subviews");
-            for (var depth = 0; depth < MAX_LEVELS; depth++) {
-                if (!timeLeft()) { result.complete = false; return; }
-                var count = toInt(call(level, "count"));
-                if (!count) return;
-                if (checked + count > MAX_VIEWS) { result.complete = false; return; }
-                checked += count;
-                // A few questions for the whole level; most levels have none of them.
-                var present = ui(level, "valueForKey:", str("class"));
-                var here = classes.filter(function (cls) { return toBool(call(present, "containsObject:", cls)); });
-                if (here.length) each(level, count, function (view) {
-                    if (!here.some(function (cls) { return isKind(view, cls); })) return;
-                    result.found++;
-                    var hidden = toBool(ui(view, "isHidden"));
-                    var ours = toInt(ui(view, "tag")) === HIDDEN_TAG;
-                    if (opt.hide) {
-                        // Ours again after iOS showed it, or for the first time.
-                        if (!hidden) {
-                            ui(view, "setTag:", HIDDEN_TAG);
-                            ui(view, "setHidden:", 1);
-                            result.changed++;
-                        }
-                        if (!hidden || ours) {
-                            ui(ui(view, "layer"), "addAnimation:forKey:", anim, str("mineland.hide"));
-                        }
-                    } else if (ours) {
-                        ui(ui(view, "layer"), "removeAnimationForKey:", str("mineland.hide"));
-                        ui(view, "setHidden:", 0);
-                        ui(view, "setTag:", 0);
-                        result.changed++;
-                    }
-                });
-                // All subviews of this level, in one main-thread call.
-                level = ui(level, "valueForKeyPath:", str("@unionOfArrays.subviews"));
-            }
-            result.complete = false;
+            add(str("\n== island window\n"));
+            if (has(win, "recursiveDescription")) add(ui(win, "recursiveDescription"));
         });
-        if (opt.hide ? result.found : result.changed) {
-            classes.forEach(function (cls) { hideFutureOnes(cls, opt.hide); });
+        var windowClass = r_class("UIWindow");
+        if (has(windowClass, "allWindowsIncludingInternalWindows:onlyVisibleWindows:")) {
+            add(str("\n== all windows\n"));
+            add(ui(ui(windowClass, "allWindowsIncludingInternalWindows:onlyVisibleWindows:", 1, 0), "description"));
         }
-        return result;
+        ui(ui(r_class("UIPasteboard"), "generalPasteboard"), "setString:", text);
+        say("debug report copied, " + toInt(call(text, "length")) + " characters. Paste it to share it.");
     }
 
     // -------------------------------------------------------------------- run
@@ -357,14 +349,15 @@
         }
         var systemVersion = ui(ui(r_class("UIDevice"), "currentDevice"), "systemVersion");
         var major = toInt(call(systemVersion, "integerValue"));
-        if (major < 17 || major > 27) {
+        if (major !== 27) {
             throw new Error("not checked on iOS " + major + "; nothing changed");
         }
 
         app = ui(r_class("UIApplication"), "sharedApplication");
         var scenes = sceneList();
         var windows = findWindows(scenes);
-        var controllers = findControllers(windows, scenes, controllerClass);
+        var curtains = [];
+        var controllers = findControllers(windows, scenes, controllerClass, curtains);
         if (!controllers.length) {
             throw new Error("the Dynamic Island is not running. On an iPhone with a notch, turn on " +
                             "Dynamic Island under MobileGestalt first, then respring and apply again");
@@ -393,10 +386,10 @@
         });
         if (!moved && !problems.length) problems.push("the island's view is not loaded yet, apply again");
 
-        var hide = applyHide(windows);
-        if (opt.hide && !hide.found) problems.push("black pill view not found, nothing hidden");
-        else if (hide.changed) say((opt.hide ? "hid " : "showed ") + hide.changed + " pill view(s)");
-        if (!hide.complete) problems.push("the search for the pill was cut short");
+        var black = applyHide(controllers, curtains, controllerClass);
+        if (opt.hide && !black) problems.push("no black views found, nothing hidden");
+        if (opt.hide && !curtains.length) problems.push("the curtain was not found");
+        if (typeof debugReport !== "undefined" && on(debugReport)) copyReport(windows);
 
         if (problems.length) throw new Error(problems.join("; "));
         say("done in " + (Date.now() - startedAt) + " ms. Respring to undo.");
