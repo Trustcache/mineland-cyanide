@@ -25,19 +25,19 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 
 | Option | What it does | Default |
 | --- | --- | --- |
-| Live Settings | Applies option changes while Cyanide is running, without reinstalling. Keeps Cyanide running in the background; turn it off when you are done | on |
-| "i" Look | Hides the black fill so both cutouts of the iPhone Air show separately, and moves the island 44 points down, below them. Turn on Custom Position to choose another place | off |
-| Use Default Setup | Moves the island down by 6.5 % of the screen width. Overrides both position options below | on |
-| Hide Black Pill when not used | Hides the pill's black background view | off |
+| Default Settings | Moves the island down by 6.5 % of the screen width. Ignores all other options | on |
+| "i" Look | Shows both cutouts of the iPhone Air separately: hides every black layer over them, makes the island transparent and moves it 44 points down, below them. Ignores all options below it | off |
+| Hide Black Pill when not used | Hides every black layer over the cutouts | off |
 | Custom Position, Offset X / Y | Moves it by your own number of points. Negative numbers work | off, 0 / 20 |
 | Position by Screen Size, Factor | Moves it down by screen width × factor | off, 0.065 |
 | Custom Alpha, Alpha | Background opacity from 0 to 1 | off, 0.6 |
 | Dynamic Island Transparent | Background fully transparent | off |
 
-Turn **Use Default Setup** off to use your own position (not needed with the "i" look).
+Turn **Default Settings** off to use anything else. For the "i" look with your own position, leave "i" Look
+off and turn on Hide Black Pill, Dynamic Island Transparent and Custom Position.
 
-Change options on the tweak's page in Cyanide. With Live Settings on they apply within a second or two. If
-Cyanide was closed since, remove the tweak and install it again; your options are kept.
+To change options, respring, then remove the tweak and install it again; your options are kept. The phone can
+freeze for some seconds while the tweak is applied.
 
 ## Undo
 
@@ -50,13 +50,13 @@ Uninstalling alone does not move the island back until you respring.
   the first one, use Cyanide's own **Settings → Lara → Upside Down**. "Fix Dynamic Island rotate" has no
   replacement.
 - The original hides the pill again on every redraw. Here a permanent animation keeps it hidden instead.
-- Use Default Setup starts switched on, so that installing the tweak does something.
+- Default Settings starts switched on, so that installing the tweak does something.
 - Offset X defaults to 0, as the original's settings page shows. Its code used 20.
 
 ## Tests
 
-`node test/run.js` checks the script against a fake SpringBoard. The GitHub workflow also runs it inside
-the real SpringBoard of iOS 27 simulators.
+`node test/run.js` checks the script against a fake SpringBoard. Starting the GitHub workflow by hand also
+runs it inside the real SpringBoard of an iOS 27 simulator.
 
 ## Credits
 
