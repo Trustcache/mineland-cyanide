@@ -26,7 +26,8 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 | Option | What it does | Default |
 | --- | --- | --- |
 | Default Settings | Moves the island down by 6.5 % of the screen width. Ignores all other options | on |
-| "i" Look | Shows both cutouts of the iPhone Air separately. The island goes below them, transparent and without its black outline. Uses only the options that start with "i" | off |
+| "i" Look | Shows both cutouts of the iPhone Air separately. The island goes below them, see-through and without its black outline. Uses only the options that start with "i" | off |
+| "i": Opacity | How dark the island's background is, from 0 (clear) to 1 (black) | 0.3 |
 | "i": Island on Top | Leaves the island at Apple's place, around the cutouts. With another model's island size, icons can end up behind a cutout | off |
 | "i": Hide Island | Moves the island off the screen. The camera and microphone dot may go with it | off |
 | "i": Keep in Siri | Adds a second layer above Siri that keeps the "i". Siri's own dark background stays | on |

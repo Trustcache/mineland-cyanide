@@ -11,6 +11,7 @@
 // Options. Default Settings ignores all others; "i" Look uses only the "i" ones.
 // @param: switch | isUseDefault | Default Settings | true
 // @param: switch | isILook | "i" Look | false
+// @param: slider | islandOpacity | "i": Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOnTop | "i": Island on Top | false
 // @param: switch | hideIsland | "i": Hide Island | false
 // @param: switch | siriLook | "i": Keep in Siri | true
@@ -29,7 +30,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.8.0";
+    var VERSION = "1.9.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 12000;
@@ -43,6 +44,7 @@
     // These variables point to the "curtains" that hold iOS's pill at its
     // original place (present in SpringBoard on all of iOS 27).
     var ISLAND_CURTAINS = ["magiciansCurtainView", "highLevelMagiciansCurtainView"];
+    var BLACK_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView"];
     var CURTAIN_CURTAINS = ["curtainView"];
     var JUST_ABOVE = -60;    // the pill ends 57 points from the top
     var FAR_ABOVE = -3000;
@@ -178,6 +180,8 @@
             none.siri = typeof siriLook === "undefined" || on(siriLook);
             none.away = typeof hideIsland !== "undefined" && on(hideIsland);
             none.hide = true;
+            none.customAlpha = !none.away;
+            none.alpha = typeof islandOpacity === "undefined" ? 0.3 : islandOpacity;
             none.transparent = true;
             return none;
         }
@@ -461,24 +465,30 @@
 
     // The black outline that iOS draws around the island's content. A transparent
     // island does not need it. The setting covers islands that iOS creates later.
-    function removeBorders(controllers, controllerClass) {
+    function hideBlackShapes(controllers, controllerClass) {
         var containerClass = cls("SBSystemApertureContainerView");
         var done = 0;
         controllers.forEach(function (controller) {
             var settings = readVariable(controller, controllerClass, "settings");
             if (has(settings, "setContentBorderEnabled:")) { ui(settings, "setContentBorderEnabled:", 0); say("content border switched off"); }
             else say("no content border setting");
+            // Black shapes that iOS shows for a moment when the island empties,
+            // and while Siri is open. The background itself is not one of them.
             var containers = readVariable(controller, controllerClass, "orderedContainerViews");
             if (!has(containers, "objectAtIndex:")) return;
-            each(containers, 4, function (container) {
-                if (!isKind(container, containerClass)) return;
-                var border = readVariable(container, containerClass, "contentBorderView");
-                if (!isPtr(border)) return;
-                ui(ui(border, "layer"), "addAnimation:forKey:", hideAnimation(), str("mineland.hide"));
-                done++;
+            var list = [];
+            each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
+            BLACK_SHAPES.forEach(function (key) {
+                list.forEach(function (container) {
+                    if (!timeLeft()) return;
+                    var shape = readVariable(container, containerClass, key);
+                    if (!isKind(shape, cls("UIView"))) return;
+                    ui(ui(shape, "layer"), "addAnimation:forKey:", hideAnimation(), str("mineland.hide"));
+                    done++;
+                });
             });
         });
-        if (done) say("hid " + done + " border(s)");
+        if (done) say("hid " + done + " black shape(s)");
     }
 
     // Siri covers the windows of the island, and the display then fills its pill
@@ -565,7 +575,7 @@
 
         applyRaisedAlpha(curtains, alpha);
         var black = applyHide(controllers, curtains, controllerClass);
-        if (opt.iLook && !opt.away) removeBorders(controllers, controllerClass);
+        if (opt.iLook && !opt.away) hideBlackShapes(controllers, controllerClass);
         if (timeLeft()) applySiri(scenes);
         if (opt.hide && !black) problems.push("no curtains found, black pill unchanged");
         if (opt.hide && !curtains.length) problems.push("the curtain was not found");
