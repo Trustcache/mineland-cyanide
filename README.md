@@ -26,8 +26,10 @@ Cyanide runs one repo tweak at a time, so installing mineland replaces another J
 | Option | What it does | Default |
 | --- | --- | --- |
 | Default Settings | Moves the island down by 6.5 % of the screen width. Ignores all other options | on |
-| "i" Look | Shows both cutouts of the iPhone Air separately: moves the island below them, makes it transparent and removes the black pill by the Cutout Method. Ignores the options further down | off |
-| "i" Look: Hide Island Completely | Moves the island off the screen instead of below the cutouts. The camera and microphone dot may go with it | off |
+| "i" Look | Shows both cutouts of the iPhone Air separately: makes the island transparent, removes its black outline and removes the black pill by the Cutout Method. Ignores the options further down | off |
+| "i" Look: Island Around the Cutouts | On: the island stays where iOS puts it, around the cutouts. Off: it moves below them | on |
+| "i" Look: Also During Siri (experimental) | Tries to keep the "i" visible while Siri is open. Siri's own dark background stays | on |
+| "i" Look: Hide Island Completely | Moves the island off the screen instead. The camera and microphone dot may go with it | off |
 | Cutout Method | How the black pill is removed. 9 works on an iPhone Air: it hides iOS's pill and puts the display in the mode it has while the island is in use. The others are kept for comparison; 1 to 7 left the pill while the island was idle | 9 |
 | Hide Black Pill when not used | Removes the black pill by the Cutout Method | off |
 | Custom Position, Offset X / Y | Moves it by your own number of points. Negative numbers work | off, 0 / 20 |

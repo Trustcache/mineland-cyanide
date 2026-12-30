@@ -31,7 +31,7 @@ function world(o = {}) {
     const cls = (name, sup) => classes[name] = add({ cls: "Class", name, sup: classes[sup] });
     cls("NSObject");
     for (const n of ["NSArray", "NSSet", "NSString", "NSNumber", "UIApplication", "UIDevice", "CABasicAnimation", "Board", "UIPasteboard", "UIView", "UIViewController", "UIScene", "CALayer", "SBSystemApertureController"]) cls(n, "NSObject");
-    cls("NSDecimalNumber", "NSNumber"); cls("NSMutableString", "NSString"); cls("CAGainMapLayer", "CALayer"); cls("UIWindow", "UIView"); cls("SBSystemApertureWindow", "UIWindow");
+    cls("NSDecimalNumber", "NSNumber"); cls("NSMutableString", "NSString"); cls("CAGainMapLayer", "CALayer"); cls("Settings", "NSObject"); cls("SBSystemApertureContainerView", "UIView"); cls("UIWindow", "UIView"); cls("SBRecordingIndicatorWindow", "UIWindow"); cls("SBSystemApertureWindow", "UIWindow");
     cls("SBSystemApertureWindowScene", "UIScene"); cls("SBSystemApertureCurtainWindowScene", "UIScene");
     cls("Shim", "UIViewController"); cls("SBSystemApertureCurtainViewController", "UIViewController");
     if (!o.noClass) cls("SBSystemApertureViewController", "UIViewController");
@@ -48,13 +48,16 @@ function world(o = {}) {
     const bg = view("UIView", [sub]);
     const main = view("UIView", [bg, view("UIView", Array.from({ length: o.extra || 20 }, () => view("UIView")))]);
     const ap = o.noClass ? null : vc("SBSystemApertureViewController", main, [], { containerBackgroundParent: bg, containerSubBackgroundParent: sub, magiciansCurtainView: magic, highLevelMagiciansCurtainView: o.noHigh ? null : high });
+    const border = view("UIView"), settings = add({ cls: "Settings", border: true });
+    if (ap) Object.assign(ap.iv, { settings, orderedContainerViews: arr([view("SBSystemApertureContainerView", [], { iv: { contentBorderView: border } }), view("SBSystemApertureContainerView", [], { iv: { contentBorderView: null } })]) });
     const shim = vc("Shim", view("UIView", [main]), ap && !o.detached ? [ap] : []);
     const curtain = vc("SBSystemApertureCurtainViewController", view("UIView", [top]), [], { curtainView: top, highLevelSubBackgroundParent: topSub });
     const owner = add({ cls: "SBSystemApertureController", iv: { systemApertureViewController: ap } });
     const scenes = o.noIsland ? [] : [
         add({ cls: "SBSystemApertureWindowScene", windows: [win(shim, [shim.view])], owner: o.sceneOwner ? owner : null }),
         add({ cls: "SBSystemApertureCurtainWindowScene", windows: [win(curtain, [curtain.view])] })];
-    scenes.unshift(add({ cls: "UIScene", windows: [view("UIWindow")] }));
+    const dot = view("SBRecordingIndicatorWindow");
+    scenes.unshift(add({ cls: "UIScene", windows: [...Array.from({ length: 5 }, () => view("UIWindow")), ...(o.noDot ? [] : [dot]), view("UIWindow")] }));
     const app = add({ cls: "UIApplication", scenes, owner: o.detached && !o.sceneOwner ? owner : null });
     const device = add({ cls: "UIDevice" });
 
@@ -67,7 +70,7 @@ function world(o = {}) {
     const T = [
         ["CABasicAnimation", "setFromValue:", 1, (x, v) => { x.from = arg(v, "NSNumber").n; return "0x0"; }], ["CABasicAnimation", "setToValue:", 1, (x, v) => { x.to = arg(v, "NSNumber").n; return "0x0"; }],
         ["CABasicAnimation", "setValue:forKey:", 1, (x, v, k) => { assert.equal(arg(k, "NSString").s, "duration"); x.duration = arg(v, "NSNumber").n; return "0x0"; }], ["CABasicAnimation", "setFillMode:", 1, (x, v) => { x.fill = arg(v, "NSString").s; return "0x0"; }], ["CABasicAnimation", "setRemovedOnCompletion:", 1, (x, v) => { x.stay = !Number(v); return "0x0"; }],
-        ["CALayer", "addAnimation:forKey:", 1, (x, a, k) => { a = arg(a, "CABasicAnimation"); assert(a.key === "hidden" && a.from === 1 && a.to === 1 && a.duration < 0.1 && a.fill === "forwards" && a.stay); x.anim = arg(k, "NSString").s; return "0x0"; }],
+        ["CALayer", "addAnimation:forKey:", 1, (x, a, k) => { a = arg(a, "CABasicAnimation"); assert(a.key === "hidden" && a.from === 1 && a.to === 1 && a.duration === undefined && a.fill === "forwards" && a.stay); x.anim = arg(k, "NSString").s; return "0x0"; }],
         ["CALayer", "removeAnimationForKey:", 1, (x, k) => { if (x.anim === arg(k, "NSString").s) x.anim = null; return "0x0"; }],
         ["NSMutableString", "appendString:", 1, (x, v) => { x.s += arg(v, "NSString").s; return "0x0"; }], ["NSString", "length", 0, x => I(x.s.length)], ["Board", "setString:", 1, (x, v) => { x.text = arg(v, "NSString").s; return "0x0"; }],
         ["NSArray", "description", 1, () => P(string("[windows]"))], ["UIView", "recursiveDescription", 1, x => P(string("<" + x.cls + ">"))],
@@ -87,7 +90,7 @@ function world(o = {}) {
         ["UIView", "setHidden:", 1, (x, v) => { x.hidden = !!Number(v); return "0x0"; }], ["UIView", "setTag:", 1, (x, v) => { x.tag = Number(v); return "0x0"; }],
         ["UIView", "setValue:forKey:", 1, (x, v, k) => { assert.equal(arg(k, "NSString").s, "alpha"); x.alpha = arg(v, "NSNumber").n; return "0x0"; }],
         ["UIViewController", "viewIfLoaded", 1, x => o.notLoaded ? "0x0" : P(x.view)], ["UIViewController", "childViewControllers", 1, x => P(arr(x.kids))],
-        ["UIViewController", "valueForKey:", 1, ivar], ["SBSystemApertureController", "valueForKey:", 1, ivar],
+        ["UIViewController", "valueForKey:", 1, ivar], ["SBSystemApertureContainerView", "valueForKey:", 1, ivar], ["Settings", "setContentBorderEnabled:", 1, (x, v) => { x.border = !!Number(v); return "0x0"; }], ["SBSystemApertureController", "valueForKey:", 1, ivar],
         ["CALayer", "valueForKey:", 1, (x, k) => { const s = arg(k, "NSString").s; return s === "renderMode" ? (x.fill === false ? "0x0" : P(string("gainFill"))) : P((x.any || {})[s]); }], ["CALayer", "setValue:forKey:", 1, (x, v, k) => { (x.any = x.any || {})[arg(k, "NSString").s] = get(v || "0x0"); return "0x0"; }], ["CALayer", "removeFromSuperlayer", 1, x => { x.host.subs = x.host.subs.filter(l => l !== x); return "0x0"; }],
         ["CALayer", "addSublayer:", 1, (x, l) => { l = arg(l, "CAGainMapLayer"); l.host = x; (x.subs = x.subs || []).push(l); return "0x0"; }], ["CALayer", "setRenderMode:", 1, (x, m) => { x.mode = m === 0 || m === "0x0" ? null : arg(m, "NSString").s; if (!x.mode) x.fill = false; return "0x0"; }],
         ["CALayer", "valueForKeyPath:", 1, (x, k) => kvc(x, arg(k, "NSString").s)],
@@ -130,7 +133,7 @@ function world(o = {}) {
         if (o.slow) { let t = 0; box.Date = { now: () => t += o.slow }; }
         vm.runInNewContext(compile(RAW, values), box);
         const state = () => { assert(strings.every(s => s.freed), "leaked strings"); return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
-            shift: black.map(v => v.layer.kp["sublayerTransform.translation.y"]), hid: black.map(v => !!v.layer.anim), fill: black.map(v => v.subs[0].layer.fill !== false), copy: black.map(v => !v.subs[1].layer.anim), own: (curtain.view.layer.subs || []).map(l => [l.mode, l.kp["position.x"], l.kp["position.y"], l.kp["bounds.size.width"]]), scale: top.layer.kp["sublayerTransform.scale.y"], backsHid: [sub, topSub].map(v => !!v.layer.anim), backs: [sub, topSub].map(v => v.layer.kp["sublayerTransform.translation.y"]), back: black.every(v => !v.layer.kp["sublayerTransform.translation.y"] && !v.layer.anim && !v.hidden), clip: board.text, log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
+            shift: black.map(v => v.layer.kp["sublayerTransform.translation.y"]), hid: black.map(v => !!v.layer.anim), fill: black.map(v => v.subs[0].layer.fill !== false), copy: black.map(v => !v.subs[1].layer.anim), own: (curtain.view.layer.subs || []).map(l => [l.mode, l.kp["position.x"], l.kp["position.y"], l.kp["bounds.size.width"]]), scale: top.layer.kp["sublayerTransform.scale.y"], backsHid: [sub, topSub].map(v => !!v.layer.anim), backs: [sub, topSub].map(v => v.layer.kp["sublayerTransform.translation.y"]), back: black.every(v => !v.layer.kp["sublayerTransform.translation.y"] && !v.layer.anim && !v.hidden), clip: board.text, siri: (dot.layer.subs || []).map(l => [l.mode, l.kp["position.x"], l.kp["position.y"]]), dotSame: !dot.hidden && dot.alpha === 1 && !dot.layer.anim, borders: [settings.border, !border.layer.anim], log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
             change: v => { logs.length = 0; stats.rt = 0; Object.assign(prefs, v); timers.forEach(f => f && f()); return state(); } }; };
         return state();
     };
@@ -149,12 +152,13 @@ const tests = {
     "custom position, negative and comma decimals": () => { const r = ok(world().run({ ...OFF, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); },
     "scale by factor": () => near(ok(world().run({ ...OFF, isScalePosition: "true", percent: "0.1" })).y, 39.3),
     "default settings ignore everything else": () => { const r = ok(world().run({ isUseDefault: "true", ...ALL })); near(r.x, 0); near(r.y, 25.545); near(r.alpha, 1); assert(r.back); assert.match(r.log, /ignored/); },
-    "\"i\" look: transparent below the cutouts, pill in the camera hole": () => { const r = ok(world().run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, 44); near(r.alpha, 0); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert.deepEqual(r.own, [["gainBorderRenderFill", 230, 38.5, 40]]); assert(r.hid.every(Boolean) && r.backsHid.every(Boolean)); assert.deepEqual(r.backs, [-3000, -3000]); near(ok(world().run({ ...OFF, isILook: "true", hideIsland: "true" })).y, -90); },
+    "\"i\" look: transparent around the cutouts, without borders": () => { const w = world(), r = ok(w.run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, 0); near(r.alpha, 0); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert.deepEqual(r.own, [["gainBorderRenderFill", 230, 38.5, 40]]); assert(r.hid.every(Boolean) && r.backsHid.every(Boolean)); assert.deepEqual(r.borders, [false, false]); near(ok(w.run({ ...OFF, isILook: "true", islandOnTop: "false" })).y, 44); near(ok(w.run({ ...OFF, isILook: "true", hideIsland: "true" })).y, -90); assert.deepEqual(ok(world().run()).borders, [true, true]); },
     "cutout methods 1 to 7, one after the other, then off (8 to 10 included)": () => { const w = world(), go = m => ok(w.run({ ...OFF, isHide: "true", cutoutMethod: m })); let r = go("1"); assert.deepEqual(r.shift, [-60, -60, -60]); r = go("2"); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert(!r.hid.some(Boolean)); r = go("4"); assert(r.hid.every(Boolean)); assert.deepEqual(r.own, [[null, 210, 38.5, 126]]); r = go("5"); assert(!r.hid.some(Boolean)); assert.equal(r.own.length, 1); assert.equal(r.own[0][0], "gainFill"); r = go("6"); assert.equal(r.own.length, 0); near(r.scale, 0.2); near(r.shift[2], (38.3 - 426) * 0.8); r = go("7"); near(r.scale, 1); assert.deepEqual(r.own, [["gainFill", 210, -16.5, 126]]); r = go("3"); assert.deepEqual(r.shift, [0, 0, 0]); assert(!r.fill.some(Boolean) && !r.copy.some(Boolean)); const off = ok(w.run()); assert(off.back && !off.own.length); r = go("9"); assert.deepEqual(r.own, [["gainBorderRenderFill", 230, 38.5, 40]]); assert(r.backsHid.every(Boolean)); r = go("10"); assert.deepEqual(r.own, [["none", 210, 38.5, 126]]); r = go("5"); assert(!r.backsHid.some(Boolean)); assert.equal(go("x").own[0][0], "gainBorderRenderFill"); assert.equal(go("8").own[0][0], "gainBorder"); assert(ok(w.run()).back); },
     "custom wins over scale": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", isScalePosition: "true" })).y, 20),
     "bad and empty text fall back": () => { for (const v of ["", "abc", "1e9", "--4"]) near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: v })).y, 20); },
     "zero stays zero": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: "0" })).y, 0),
     "transparent, custom alpha, custom wins": () => { near(world().run({ ...OFF, isTransparent: "true" }).alpha, 0); near(world().run({ ...OFF, isCustomAlpha: "true", valueAlpha: "0.30" }).alpha, 0.3); near(world().run({ ...OFF, isCustomAlpha: "true", isTransparent: "true" }).alpha, 0.6); },
+    "the \"i\" stays during Siri, once, and can be switched off": () => { const w = world(), on = { ...OFF, isILook: "true" }; let r = ok(w.run(on)); assert.deepEqual(r.siri, [["gainBorderRenderFill", 230, 38.5]]); assert(r.dotSame); assert.equal(ok(w.run(on)).siri.length, 1); r = ok(w.run({ ...on, siriLook: "false" })); assert.equal(r.siri.length, 0); assert.equal(r.own.length, 1); ok(w.run(on)); assert.equal(ok(w.run()).siri.length, 0); assert.equal(ok(world({ noDot: true }).run(on)).own.length, 1); },
     "everything off restores Apple's look": () => { const w = world(); w.run({ ...OFF, isHide: "true", isTransparent: "true" }); const r = ok(w.run(OFF)); near(r.y, 0); near(r.alpha, 1); assert(r.back); },
     "fallback through SpringBoard": () => near(ok(world({ detached: true }).run()).y, 25.545),
     "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 25.545),
@@ -167,7 +171,7 @@ const tests = {
     "unchecked iOS version": () => { err(world({ ios: "28.0" }).run(), /not checked on iOS 28/); err(world({ ios: "26.5" }).run(), /not checked/); },
     "view not loaded": () => err(world({ notLoaded: true }).run(), /not loaded yet/),
     "slow phone stops before the 15 s limit": () => err(world({ slow: 2500 }).run({ ...OFF, isHide: "true" }), /ERROR/),
-    "cost": () => { const r = ok(world({ extra: 60 }).run({ ...OFF, isHide: "true", isTransparent: "true" })); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 11); },
+    "cost": () => { const r = ok(world({ extra: 60 }).run({ ...OFF, isILook: "true" })); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 12); },
 };
 let bad = 0;
 for (const [name, fn] of Object.entries(tests)) { try { fn(); console.log("ok    " + name); } catch (e) { bad++; console.log("FAIL  " + name + "\n      " + (e.stack || e)); } }
