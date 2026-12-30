@@ -10,8 +10,9 @@
 //
 // Options. The first two are presets: each one ignores every option below it.
 // @param: switch | isUseDefault | Default Settings (ignores all below) | true
-// @param: switch | isILook | "i" Look (uses only Cutout Method) | false
-// @param: text | cutoutMethod | Cutout Method (1, 2, 3 or 4) | 1
+// @param: switch | isILook | "i" Look (uses only the 2 below) | false
+// @param: text | cutoutMethod | Cutout Method (1 to 7) | 5
+// @param: switch | hideIsland | "i" Look: Hide Island Completely | false
 // @param: switch | isHide | Hide Black Pill when not used | false
 // @param: switch | isCustomPosition | Custom Position | false
 // @param: text | valueX | Offset X (points) | 0
@@ -26,22 +27,27 @@
 (function () {
     "use strict";
 
-    var VERSION = "1.4.0";
+    var VERSION = "1.5.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 11000;
     var MAX_CONTROLLERS = 24;
-    // The display itself draws the black pill, from CAGainMapLayers. When none is
-    // on screen it seems to fall back to a black pill of its own, so hiding them
-    // all brings the pill back. These variables point to the "curtains" that hold
-    // the pill at its original place (present in SpringBoard on all of iOS 27).
+    // The display draws the black pill from CAGainMapLayers. When none of them
+    // paints anything on screen it falls back to a pill of its own. So one must
+    // stay on screen and paint, but where nobody can see it: inside the camera
+    // cutout. These variables point to the "curtains" that hold iOS's pill at its
+    // original place (present in SpringBoard on all of iOS 27).
     var ISLAND_CURTAINS = ["magiciansCurtainView", "highLevelMagiciansCurtainView"];
     var CURTAIN_CURTAINS = ["curtainView"];
     var JUST_ABOVE = -60;    // the pill ends 57 points from the top
     var FAR_ABOVE = -3000;
 
-    // "i" look: the island goes up and becomes transparent, as on a jailbreak.
-    var I_LOOK_OFFSET = -20;
+    // Centre of the long cutout of the iPhone Air, in points.
+    var HOLE_X = 230, HOLE_Y = 38.5;
+    var SHRINK = 0.2;
+
+    // "i" look: the island goes below the cutouts, or off the screen.
+    var I_LOOK_BELOW = 44, I_LOOK_AWAY = -90;
 
     var startedAt = Date.now();
 
@@ -138,8 +144,8 @@
 
     function on(value) { return value === true || value === "true"; }
 
-    var METHOD = (typeof cutoutMethod === "undefined") ? 1 : parseInt(cutoutMethod, 10);
-    if (!(METHOD >= 1 && METHOD <= 4)) METHOD = 1;
+    var METHOD = (typeof cutoutMethod === "undefined") ? 5 : parseInt(cutoutMethod, 10);
+    if (!(METHOD >= 1 && METHOD <= 7)) METHOD = 5;
 
     // The presets come first and use none of the other options, so nothing set
     // earlier can mix with them.
@@ -153,6 +159,7 @@
         none.method = METHOD;
         if (typeof isILook !== "undefined" && on(isILook)) {
             none.iLook = true;
+            none.away = typeof hideIsland !== "undefined" && on(hideIsland);
             none.hide = true;
             none.transparent = true;
             return none;
@@ -177,7 +184,7 @@
     // Same precedence as the original: default setup, custom position, scale.
     function wantedOffset(screenWidth) {
         if (opt.useDefault) return { x: 0, y: screenWidth * 0.065, why: "default setup" };
-        if (opt.iLook) return { x: 0, y: I_LOOK_OFFSET, why: "\"i\" look" };
+        if (opt.iLook) return { x: 0, y: opt.away ? I_LOOK_AWAY : I_LOOK_BELOW, why: "\"i\" look" };
         if (opt.customPos) {
             return {
                 x: parseNumber(opt.x, 0, -500, 500, "Offset X"),
@@ -302,19 +309,40 @@
         return anim;
     }
 
-    // A layer of the display's own kind that draws nothing (renderMode nil), so
-    // that the display does not fall back to its default pill.
-    function addEmptyPill(host, width) {
+    // A pill of our own. It is remembered on its host layer, so that the next run
+    // replaces it instead of adding another one.
+    function setOwnPill(host, mode, x, y, w, h) {
+        var key = str("minelandPill");
+        var old = ui(host, "valueForKey:", key);
+        if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(host, "setValue:forKey:", 0, key); }
+        if (!w) return;
         var pill = ui(r_class("CAGainMapLayer"), "layer");
         if (!isPtr(pill)) { say("no CAGainMapLayer"); return; }
-        ui(pill, "setRenderMode:", 0);
-        [["bounds.size.width", 126], ["bounds.size.height", 37], ["position.x", width / 2], ["position.y", 38.5]]
+        ui(pill, "setRenderMode:", mode);
+        [["bounds.size.width", w], ["bounds.size.height", h], ["position.x", x], ["position.y", y]]
             .forEach(function (p) { ui(pill, "setValue:forKeyPath:", number(p[1]), str(p[0])); });
         ui(host, "addSublayer:", pill);
-        say("added an empty pill");
+        ui(host, "setValue:forKey:", pill, key);
+        say("own pill " + w + " x " + h + " at " + x + ", " + y + (isPtr(mode) ? "" : ", empty"));
     }
 
-    // Deals with the curtains by one of four methods, or gives them back to iOS.
+    // The mode in which iOS's own pill paints, taken from that pill.
+    function paintingMode(curtain, gainClass) {
+        var mode = "0x0";
+        each(ui(curtain, "subviews"), 6, function (sub) {
+            if (!isPtr(mode) && isKind(sub, gainClass)) mode = ui(ui(sub, "layer"), "valueForKey:", str("renderMode"));
+        });
+        if (isPtr(mode)) return mode;
+        say("iOS's pill has no mode, using gainFill");
+        return str("gainFill");
+    }
+
+    function setScale(layer, scale) {
+        ui(layer, "setValue:forKeyPath:", number(scale), str("sublayerTransform.scale.x"));
+        ui(layer, "setValue:forKeyPath:", number(scale), str("sublayerTransform.scale.y"));
+    }
+
+    // Deals with the curtains by one of seven methods, or gives them back to iOS.
     // Every method sets the whole state, so another one can follow directly.
     function applyHide(controllers, curtains, controllerClass) {
         var viewClass = r_class("UIView");
@@ -334,8 +362,8 @@
         collect(curtains, curtainClass, CURTAIN_CURTAINS);
 
         var method = opt.hide ? opt.method : 0;
-        var shift = number(method === 1 ? JUST_ABOVE : method === 2 || method === 4 ? FAR_ABOVE : 0);
-        var anim = method >= 3 ? hideAnimation() : "0x0";
+        var shift = number(method === 1 ? JUST_ABOVE : method === 0 || method === 3 ? 0 : FAR_ABOVE);
+        var anim = method === 3 || method === 4 ? hideAnimation() : "0x0";
         var changed = 0;
         views.forEach(function (view) {
             var layer = ui(view, "layer");
@@ -351,9 +379,33 @@
                 });
             }
         });
-        if (method === 4) curtains.slice(0, 1).forEach(function (curtain) {
+        curtains.forEach(function (curtain) {
             var host = ui(ui(curtain, "viewIfLoaded"), "layer");
-            addEmptyPill(host, screenWidthFrom(host) || 420);
+            var top = readVariable(curtain, curtainClass, "curtainView");
+            if (!isPtr(host) || !isKind(top, viewClass)) return;
+            var topLayer = ui(top, "layer");
+            if (method === 6 || method === 7 || !method) setScale(topLayer, method === 6 ? SHRINK : 1);
+            if (method === 6) {
+                // Shrinks towards the middle of the pill, wherever its view is centred.
+                var height = toInt(call(ui(topLayer, "valueForKeyPath:", str("bounds.size.height")), "integerValue"));
+                var down = height > 100 ? (38.3 - height / 2) * (1 - SHRINK) : 0;
+                ui(topLayer, "setValue:forKeyPath:", number(down), str("sublayerTransform.translation.y"));
+                say("shrunk iOS's pill, view height " + height);
+            }
+            if (method === 4) setOwnPill(host, "0x0", 210, 38.5, 126, 37);
+            else if (method === 5) setOwnPill(host, paintingMode(top, gainClass), HOLE_X, HOLE_Y, 40, 16);
+            else if (method === 7) setOwnPill(host, paintingMode(top, gainClass), 210, -16.5, 126, 37);
+            else setOwnPill(host, "0x0", 0, 0, 0, 0);
+        });
+
+        // The black shape behind a transparent island that is in use.
+        var backs = [];
+        controllers.forEach(function (c) { addOnce(backs, readVariable(c, controllerClass, "containerSubBackgroundParent")); });
+        curtains.forEach(function (c) { addOnce(backs, readVariable(c, curtainClass, "highLevelSubBackgroundParent")); });
+        var clear = method >= 5 && wantedAlpha() === 0;
+        backs.forEach(function (back) {
+            if (!isKind(back, viewClass)) return;
+            ui(ui(back, "layer"), "setValue:forKeyPath:", number(clear ? FAR_ABOVE : 0), str("sublayerTransform.translation.y"));
         });
         if (method) say("cutout method " + method + " on " + views.length + " curtain(s)" + (method === 3 ? ", " + changed + " pill(s) emptied" : ""));
         return views.length;

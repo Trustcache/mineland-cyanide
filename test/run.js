@@ -38,7 +38,7 @@ function world(o = {}) {
     for (const n of ["_SBGainMapView", "SBGainMapSubstituteView", "_SBSystemApertureGainMapView", "_SBSystemApertureMagiciansCurtainView"]) cls(n, "UIView");
     const kind = (x, c) => { for (let k = classes[x.cls]; k; k = k.sup) if (k === c) return true; return false; };
     const arr = a => add({ cls: "NSArray", a }), string = s => add({ cls: "NSString", s }), num = n => add({ cls: "NSNumber", n });
-    const layer = (w = 393, h = 852) => add({ cls: "CALayer", kp: { "sublayerTransform.translation.x": 0, "sublayerTransform.translation.y": 0, "bounds.size.width": w, "bounds.size.height": h } });
+    const layer = (w = 393, h = 852) => add({ cls: "CALayer", kp: { "sublayerTransform.scale.x": 1, "sublayerTransform.scale.y": 1, "sublayerTransform.translation.x": 0, "sublayerTransform.translation.y": 0, "bounds.size.width": w, "bounds.size.height": h } });
     const view = (c, subs = [], x = {}) => add({ cls: c, subs, hidden: false, tag: 0, alpha: 1, layer: layer(o.w, o.h), ...x });
     const vc = (c, v, kids = [], iv = {}) => add({ cls: c, view: v, kids, iv });
     const win = (root, subs) => view("SBSystemApertureWindow", subs, { root });
@@ -88,7 +88,8 @@ function world(o = {}) {
         ["UIView", "setValue:forKey:", 1, (x, v, k) => { assert.equal(arg(k, "NSString").s, "alpha"); x.alpha = arg(v, "NSNumber").n; return "0x0"; }],
         ["UIViewController", "viewIfLoaded", 1, x => o.notLoaded ? "0x0" : P(x.view)], ["UIViewController", "childViewControllers", 1, x => P(arr(x.kids))],
         ["UIViewController", "valueForKey:", 1, ivar], ["SBSystemApertureController", "valueForKey:", 1, ivar],
-        ["CALayer", "addSublayer:", 1, (x, l) => { l = arg(l, "CAGainMapLayer"); assert(l.kp["position.x"] > 100 && l.kp["bounds.size.width"] === 126); (x.subs = x.subs || []).push(l); return "0x0"; }], ["CALayer", "setRenderMode:", 1, (x, m) => { assert.equal(Number(m), 0); x.fill = false; return "0x0"; }],
+        ["CALayer", "valueForKey:", 1, (x, k) => { const s = arg(k, "NSString").s; return s === "renderMode" ? (x.fill === false ? "0x0" : P(string("gainFill"))) : P((x.any || {})[s]); }], ["CALayer", "setValue:forKey:", 1, (x, v, k) => { (x.any = x.any || {})[arg(k, "NSString").s] = get(v || "0x0"); return "0x0"; }], ["CALayer", "removeFromSuperlayer", 1, x => { x.host.subs = x.host.subs.filter(l => l !== x); return "0x0"; }],
+        ["CALayer", "addSublayer:", 1, (x, l) => { l = arg(l, "CAGainMapLayer"); l.host = x; (x.subs = x.subs || []).push(l); return "0x0"; }], ["CALayer", "setRenderMode:", 1, (x, m) => { x.mode = m === 0 || m === "0x0" ? null : arg(m, "NSString").s; if (!x.mode) x.fill = false; return "0x0"; }],
         ["CALayer", "valueForKeyPath:", 1, (x, k) => kvc(x, arg(k, "NSString").s)],
         ["CALayer", "setValue:forKeyPath:", 1, (x, v, k) => { const s = arg(k, "NSString").s; kvc(x, s); x.kp[s] = arg(v, "NSNumber").n; return "0x0"; }],
     ];
@@ -129,7 +130,7 @@ function world(o = {}) {
         if (o.slow) { let t = 0; box.Date = { now: () => t += o.slow }; }
         vm.runInNewContext(compile(RAW, values), box);
         const state = () => { assert(strings.every(s => s.freed), "leaked strings"); return { x: main.layer.kp["sublayerTransform.translation.x"], y: main.layer.kp["sublayerTransform.translation.y"], alpha: bg.alpha,
-            shift: black.map(v => v.layer.kp["sublayerTransform.translation.y"]), hid: black.map(v => !!v.layer.anim), fill: black.map(v => v.subs[0].layer.fill !== false), copy: black.map(v => !v.subs[1].layer.anim), empty: (curtain.view.layer.subs || []).length, back: black.every(v => !v.layer.kp["sublayerTransform.translation.y"] && !v.layer.anim && !v.hidden), clip: board.text, log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
+            shift: black.map(v => v.layer.kp["sublayerTransform.translation.y"]), hid: black.map(v => !!v.layer.anim), fill: black.map(v => v.subs[0].layer.fill !== false), copy: black.map(v => !v.subs[1].layer.anim), own: (curtain.view.layer.subs || []).map(l => [l.mode, l.kp["position.x"], l.kp["position.y"], l.kp["bounds.size.width"]]), scale: top.layer.kp["sublayerTransform.scale.y"], backs: [sub, topSub].map(v => v.layer.kp["sublayerTransform.translation.y"]), back: black.every(v => !v.layer.kp["sublayerTransform.translation.y"] && !v.layer.anim && !v.hidden), clip: board.text, log: logs.join("\n"), rt: stats.rt, live: timers.filter(Boolean).length,
             change: v => { logs.length = 0; stats.rt = 0; Object.assign(prefs, v); timers.forEach(f => f && f()); return state(); } }; };
         return state();
     };
@@ -148,8 +149,8 @@ const tests = {
     "custom position, negative and comma decimals": () => { const r = ok(world().run({ ...OFF, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); },
     "scale by factor": () => near(ok(world().run({ ...OFF, isScalePosition: "true", percent: "0.1" })).y, 39.3),
     "default settings ignore everything else": () => { const r = ok(world().run({ isUseDefault: "true", ...ALL })); near(r.x, 0); near(r.y, 25.545); near(r.alpha, 1); assert(r.back); assert.match(r.log, /ignored/); },
-    "\"i\" look ignores everything else": () => { const r = ok(world().run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, -20); near(r.alpha, 0); assert.deepEqual(r.shift, [-60, -60, -60]); assert.deepEqual(r.hid, [false, false, false]); },
-    "cutout methods 1 to 4, one after the other, then off": () => { const w = world(), go = m => ok(w.run({ ...OFF, isHide: "true", cutoutMethod: m })); let r = go("1"); assert.deepEqual(r.shift, [-60, -60, -60]); r = go("2"); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert(!r.hid.some(Boolean)); r = go("3"); assert.deepEqual(r.shift, [0, 0, 0]); assert(!r.fill.some(Boolean) && !r.copy.some(Boolean) && !r.hid.some(Boolean)); r = go("4"); assert(r.hid.every(Boolean)); assert.equal(r.empty, 1); assert(ok(w.run()).back); assert.deepEqual(go("9").shift, [-60, -60, -60]); },
+    "\"i\" look: transparent below the cutouts, pill in the camera hole": () => { const r = ok(world().run({ ...ALL, ...OFF, isILook: "true" })); near(r.x, 0); near(r.y, 44); near(r.alpha, 0); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert.deepEqual(r.own, [["gainFill", 230, 38.5, 40]]); assert.deepEqual(r.backs, [-3000, -3000]); near(ok(world().run({ ...OFF, isILook: "true", hideIsland: "true" })).y, -90); },
+    "cutout methods 1 to 7, one after the other, then off": () => { const w = world(), go = m => ok(w.run({ ...OFF, isHide: "true", cutoutMethod: m })); let r = go("1"); assert.deepEqual(r.shift, [-60, -60, -60]); r = go("2"); assert.deepEqual(r.shift, [-3000, -3000, -3000]); assert(!r.hid.some(Boolean)); r = go("4"); assert(r.hid.every(Boolean)); assert.deepEqual(r.own, [[null, 210, 38.5, 126]]); r = go("5"); assert(!r.hid.some(Boolean)); assert.equal(r.own.length, 1); assert.equal(r.own[0][0], "gainFill"); r = go("6"); assert.equal(r.own.length, 0); near(r.scale, 0.2); near(r.shift[2], (38.3 - 426) * 0.8); r = go("7"); near(r.scale, 1); assert.deepEqual(r.own, [["gainFill", 210, -16.5, 126]]); r = go("3"); assert.deepEqual(r.shift, [0, 0, 0]); assert(!r.fill.some(Boolean) && !r.copy.some(Boolean)); const off = ok(w.run()); assert(off.back && !off.own.length); assert.equal(go("9").own.length, 1); },
     "custom wins over scale": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", isScalePosition: "true" })).y, 20),
     "bad and empty text fall back": () => { for (const v of ["", "abc", "1e9", "--4"]) near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: v })).y, 20); },
     "zero stays zero": () => near(ok(world().run({ ...OFF, isCustomPosition: "true", valueY: "0" })).y, 0),
@@ -157,7 +158,7 @@ const tests = {
     "everything off restores Apple's look": () => { const w = world(); w.run({ ...OFF, isHide: "true", isTransparent: "true" }); const r = ok(w.run(OFF)); near(r.y, 0); near(r.alpha, 1); assert(r.back); },
     "fallback through SpringBoard": () => near(ok(world({ detached: true }).run()).y, 25.545),
     "fallback through the scene": () => near(ok(world({ detached: true, sceneOwner: true }).run()).y, 25.545),
-    "a missing black view is skipped": () => { const r = ok(world({ noHigh: true }).run({ ...OFF, isHide: "true" })); assert.match(r.log, /no highLevelMagiciansCurtainView/); assert.deepEqual(r.shift, [-60, 0, -60]); },
+    "a missing black view is skipped": () => { const r = ok(world({ noHigh: true }).run({ ...OFF, isHide: "true" })); assert.match(r.log, /no highLevelMagiciansCurtainView/); assert.deepEqual(r.shift, [-3000, 0, -3000]); },
     "debug report lands on the clipboard": () => { const r = ok(world().run({ debugReport: "true" })); assert.match(r.clip, /mineland 1[^]*<SBSystemApertureWindow>[^]*all windows/); assert.equal(world().run().clip, null); },
     "classic starts as the transparent island 20 points up": () => { RAW = read("classic.js"); try { const r = ok(world({ w: 420, h: 912 }).run()); near(r.x, 0); near(r.y, -20); near(r.alpha, 0); assert(r.back); assert.equal(r.live, 0); } finally { RAW = read("mineland.js"); } },
     "no timers are left running": () => assert.equal(world().run({ ...OFF, isILook: "true" }).live, 0),
