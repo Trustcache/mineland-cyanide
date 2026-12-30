@@ -6,14 +6,14 @@
       "id": "trustcache.mineland",
       "name": "mineland",
       "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with a see-through Dynamic Island below them. To change an option: change it, Remove, then Install. No respring needed.",
-      "version": "2.1.0",
+      "version": "2.2.0",
       "author": "34306, Duy Tran Khanh",
       "symbol": "platter.filled.top.iphone",
       "minIOS": "27.0",
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "mineland supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/a44c87ab7285c69d39c7693a07c6e45f34e46ac1/mineland.js"
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/b61bc431cc847c3a242e80985b96f530bfa4a1f4/mineland.js"
     },
     {
       "id": "trustcache.mineland-classic",
