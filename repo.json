@@ -6,14 +6,14 @@
       "id": "trustcache.mineland",
       "name": "mineland",
       "description": "Moves the Dynamic Island, hides its black pill (the \"i\" look on iPhone Air) or makes it transparent. To change an option, remove it, respring and install it again.",
-      "version": "1.7.0",
+      "version": "1.8.0",
       "author": "34306, Duy Tran Khanh",
       "symbol": "platter.filled.top.iphone",
       "minIOS": "27.0",
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "mineland supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/12de0e06abfd2e15813d65d2dc339172a02841df/mineland.js"
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/fd817ad8807041b5e1050af2a396afcda8e76748/mineland.js"
     },
     {
       "id": "trustcache.mineland-classic",
