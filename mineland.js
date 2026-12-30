@@ -8,10 +8,9 @@
 // objects and changes the same properties once. Nothing is written to disk: a
 // respring undoes everything.
 //
-// Options. The first two are new, the rest are the original's:
-// @param: switch | liveSettings | Live Settings (keeps Cyanide running) | true
-// @param: switch | isILook | "i" Look (show both cutouts) | false
-// @param: switch | isUseDefault | Use Default Setup (off = custom) | true
+// Options. The first two are presets: each one ignores every option below it.
+// @param: switch | isUseDefault | Default Settings (ignores all below) | true
+// @param: switch | isILook | "i" Look (ignores all below) | false
 // @param: switch | isHide | Hide Black Pill when not used | false
 // @param: switch | isCustomPosition | Custom Position | false
 // @param: text | valueX | Offset X (points) | 0
@@ -32,13 +31,16 @@
     var MAX_VIEWS = 400;
     var MAX_LEVELS = 14;
     var MAX_CONTROLLERS = 24;
+    // Everything iOS paints black over the cutouts: the pill, its plain black
+    // copy, and the two views that hold them (one stays at the original place).
+    var BLACK_CLASSES = ["_SBGainMapView", "SBGainMapSubstituteView",
+                         "_SBSystemApertureGainMapView", "_SBSystemApertureMagiciansCurtainView"];
     // Marks the views this script hid, so only those are shown again.
     var HIDDEN_TAG = 34306;
 
     // "i" look: the cutouts of the iPhone Air end about 57 points from the top
     // and the island starts at 20, so 44 puts it clear below them.
     var I_LOOK_OFFSET = 44;
-    var LIVE_CHECK_MS = 1000;
 
     var startedAt = Date.now();
 
@@ -133,46 +135,43 @@
 
     // ---------------------------------------------------------------- options
 
-    // Read from Cyanide's saved settings, not from the variables it injects:
-    // those are fixed when the script starts, these follow every change.
-    var DEFAULTS = {
-        liveSettings: "true", isILook: "false", isUseDefault: "true", isHide: "false",
-        isCustomPosition: "false", valueX: "0", valueY: "20", isScalePosition: "false",
-        percent: "0.065", isCustomAlpha: "false", valueAlpha: "0.60", isTransparent: "false"
-    };
-    var opt = null;
+    function on(value) { return value === true || value === "true"; }
 
-    function readSettings() {
-        var values = {};
-        for (var key in DEFAULTS) {
-            var text = String(r_pref_str(key) || "").trim();
-            values[key] = text === "" ? DEFAULTS[key] : text;
+    // The presets come first and use none of the other options, so nothing set
+    // earlier can mix with them.
+    function readOptions() {
+        var none = { useDefault: false, iLook: false, hide: false, customPos: false, x: "0", y: "20",
+                     scalePos: false, percent: "0.065", customAlpha: false, alpha: 0.6, transparent: false };
+        if (typeof isUseDefault === "undefined" || on(isUseDefault)) {
+            none.useDefault = true;
+            return none;
         }
-        return values;
-    }
-
-    function useSettings(values) {
-        function on(key) { return /^(true|yes|1)$/i.test(values[key]); }
-        var iLook = on("isILook");
-        opt = {
-            live:        on("liveSettings"),
-            iLook:       iLook,
-            useDefault:  on("isUseDefault") && !iLook,
-            hide:        on("isHide") || iLook,
-            customPos:   on("isCustomPosition"),
-            x:           values.valueX,
-            y:           values.valueY,
-            scalePos:    on("isScalePosition") && !iLook,
-            percent:     values.percent,
-            customAlpha: on("isCustomAlpha"),
-            alpha:       values.valueAlpha,
-            transparent: on("isTransparent")
+        if (typeof isILook !== "undefined" && on(isILook)) {
+            none.iLook = true;
+            none.hide = true;
+            none.transparent = true;
+            return none;
+        }
+        return {
+            useDefault:  false,
+            iLook:       false,
+            hide:        on(isHide),
+            customPos:   on(isCustomPosition),
+            x:           valueX,
+            y:           valueY,
+            scalePos:    on(isScalePosition),
+            percent:     percent,
+            customAlpha: on(isCustomAlpha),
+            alpha:       valueAlpha,
+            transparent: on(isTransparent)
         };
     }
+    var opt = readOptions();
 
     // Same precedence as the original: default setup, custom position, scale.
     function wantedOffset(screenWidth) {
         if (opt.useDefault) return { x: 0, y: screenWidth * 0.065, why: "default setup" };
+        if (opt.iLook) return { x: 0, y: I_LOOK_OFFSET, why: "\"i\" look" };
         if (opt.customPos) {
             return {
                 x: parseNumber(opt.x, 0, -500, 500, "Offset X"),
@@ -180,7 +179,6 @@
                 why: "custom position"
             };
         }
-        if (opt.iLook) return { x: 0, y: I_LOOK_OFFSET, why: "\"i\" look" };
         if (opt.scalePos) {
             var p = parseNumber(opt.percent, 0.065, -1, 1, "Screen size factor");
             return { x: 0, y: screenWidth * p, why: "screen size x " + p };
@@ -299,11 +297,11 @@
         ui(ui(pillClass, "appearance"), "setHidden:", hidden ? 1 : 0);
     }
 
-    // Hides (or shows again) every _SBGainMapView: the black pill itself.
+    // Hides (or shows again) every view of BLACK_CLASSES.
     function applyHide(windows) {
-        var pillClass = r_class("_SBGainMapView");
+        var classes = BLACK_CLASSES.map(r_class).filter(isPtr);
         var result = { found: 0, changed: 0, complete: true };
-        if (!isPtr(pillClass) || !windows.length) return result;
+        if (!classes.length || !windows.length) return result;
 
         var checked = 0;
         var anim = opt.hide ? hideAnimation() : "0x0";
@@ -315,8 +313,11 @@
                 if (!count) return;
                 if (checked + count > MAX_VIEWS) { result.complete = false; return; }
                 checked += count;
-                each(level, count, function (view) {
-                    if (!isKind(view, pillClass)) return;
+                // A few questions for the whole level; most levels have none of them.
+                var present = ui(level, "valueForKey:", str("class"));
+                var here = classes.filter(function (cls) { return toBool(call(present, "containsObject:", cls)); });
+                if (here.length) each(level, count, function (view) {
+                    if (!here.some(function (cls) { return isKind(view, cls); })) return;
                     result.found++;
                     var hidden = toBool(ui(view, "isHidden"));
                     var ours = toInt(ui(view, "tag")) === HIDDEN_TAG;
@@ -342,8 +343,9 @@
             }
             result.complete = false;
         });
-        if (opt.hide && result.found) hideFutureOnes(pillClass, true);
-        else if (!opt.hide && result.changed) hideFutureOnes(pillClass, false);
+        if (opt.hide ? result.found : result.changed) {
+            classes.forEach(function (cls) { hideFutureOnes(cls, opt.hide); });
+        }
         return result;
     }
 
@@ -369,9 +371,8 @@
                             "Dynamic Island under MobileGestalt first, then respring and apply again");
         }
 
-        if (opt.useDefault && (opt.customPos || opt.scalePos)) {
-            say("NOTE: Use Default Setup is on, so the custom position is ignored. Turn it off to use yours.");
-        }
+        if (opt.useDefault) say("using Default Settings, all other options are ignored");
+        else if (opt.iLook) say("using the \"i\" look, all other options are ignored");
 
         var problems = [];
         var alpha = wantedAlpha();
@@ -404,39 +405,14 @@
 
     // Cyanide reports a script as applied even when it throws, so the log line
     // is what tells success ("done in ...") from failure ("ERROR: ...").
-    function apply(values) {
-        startedAt = Date.now();
-        useSettings(values);
-        try {
-            run();
-        } catch (error) {
-            say("ERROR: " + error.message + ".");
-        } finally {
-            releaseStrings();
-        }
-    }
-
-    // Cyanide saves a changed option but does not run an installed repo tweak
-    // again. So look at the saved settings every second (this reads Cyanide's
-    // own preferences and does not touch SpringBoard) and apply a change.
-    function watch(current) {
-        var timer = setInterval(function () {
-            var values = readSettings();
-            var text = JSON.stringify(values);
-            if (text === current) return;
-            current = text;
-            say("settings changed, applying");
-            apply(values);
-            if (!opt.live) {
-                clearInterval(timer);
-                say("Live Settings is off. The island stays as it is; run the tweak again for new changes.");
-            }
-        }, LIVE_CHECK_MS);
-        say("Live Settings is on: option changes apply within a second or two while Cyanide is running.");
-    }
-
+    // It runs once and starts no timers: a running script would keep Cyanide
+    // connected to SpringBoard, which makes the phone stutter.
     say("v" + VERSION + " starting");
-    var first = readSettings();
-    apply(first);
-    if (opt.live) watch(JSON.stringify(first));
+    try {
+        run();
+    } catch (error) {
+        say("ERROR: " + error.message + ".");
+    } finally {
+        releaseStrings();
+    }
 })();

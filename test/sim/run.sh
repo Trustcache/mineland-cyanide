@@ -54,7 +54,7 @@ cat "$OUT/result.txt"
 # Small pictures of the top of the screen, readable from the log.
 for name in 0-before 1-default 6-i-look 9-in-app; do
   [ -s "$OUT/$name.png" ] || continue
-  sips -c 520 1260 --cropOffset 0 0 -Z 420 -s format jpeg -s formatOptions 45 "$OUT/$name.png" --out "$OUT/$name.jpg" >/dev/null || continue
+  sips -c 420 1260 --cropOffset 1 1 -Z 420 -s format jpeg -s formatOptions 45 "$OUT/$name.png" --out "$OUT/$name.jpg" >/dev/null || continue
   echo "PICTURE $name $(base64 -i "$OUT/$name.jpg" | tr -d '\n')"
 done
 if [ ! -e "$OUT/finished" ]; then

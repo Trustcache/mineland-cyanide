@@ -94,9 +94,6 @@ static NSString *runScript(NSDictionary *prefs) {
     JSContext *c = [JSContext new];
     c.exceptionHandler = ^(JSContext *x, JSValue *e) { [log appendFormat:@"JS EXCEPTION %@\n", e]; };
     c[@"log"] = ^(NSString *m) { [log appendFormat:@"%@\n", m]; out(m); };
-    c[@"r_pref_str"] = ^NSString *(NSString *key) { return prefs[key] ?: @""; };
-    c[@"setInterval"] = ^NSNumber *(JSValue *f, JSValue *ms) { return @1; };
-    c[@"clearInterval"] = ^(JSValue *timer) {};
     c[@"r_class"] = ^NSString *(NSString *n) {
         return hex((uint64_t)(__bridge void *)objc_getClass(n.UTF8String));
     };
@@ -252,7 +249,9 @@ static NSUInteger visiblePills(BOOL print) {
         for (UIWindow *w in ((UIWindowScene *)scene).windows) {
             walk(w, ^(UIView *v) {
                 if (![v isKindOfClass:pill]) return;
-                BOOL drawnHidden = v.layer.presentationLayer ? v.layer.presentationLayer.hidden : v.hidden;
+                BOOL drawnHidden = NO;
+                for (UIView *p = v; p; p = p.superview)
+                    if (p.layer.presentationLayer ? p.layer.presentationLayer.hidden : p.hidden) drawnHidden = YES;
                 if (!drawnHidden) visible++;
                 if (!print) return;
                 NSMutableString *path = [NSMutableString string];
@@ -268,6 +267,31 @@ static NSUInteger visiblePills(BOOL print) {
     return visible;
 }
 
+// Every view of the island's windows that can paint something, as the screen has it.
+static void dumpPainted(NSString *title) {
+    OUT(@"\n== painted views: %@", title);
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![NSStringFromClass(scene.class) containsString:@"Aperture"]) continue;
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+            walk(w, ^(UIView *v) {
+                BOOL seen = YES; CGFloat alpha = 1; int depth = 0;
+                for (UIView *p = v; p; p = p.superview, depth++) {
+                    CALayer *l = p.layer.presentationLayer ?: p.layer;
+                    if (l.hidden) seen = NO;
+                    alpha *= l.opacity;
+                }
+                BOOL plain = v.layer.class == CALayer.class && !v.layer.backgroundColor && !v.layer.contents;
+                if (plain && ![NSStringFromClass(v.class) hasPrefix:@"SB"] && ![NSStringFromClass(v.class) hasPrefix:@"_SB"]) return;
+                OUT(@"view  %@%@ %@ layer=%@ color=%@ contents=%d %@ alpha=%.2f",
+                    [@"" stringByPaddingToLength:depth withString:@" " startingAtIndex:0], v.class,
+                    NSStringFromCGRect([v convertRect:v.bounds toView:nil]), v.layer.class,
+                    v.layer.backgroundColor ? [UIColor colorWithCGColor:v.layer.backgroundColor] : @"-",
+                    v.layer.contents != nil, seen && alpha > 0.01 ? @"VISIBLE" : @"not visible", alpha);
+            });
+        }
+    }
+}
+
 static void persistence(void) {
     OUT(@"\n== persistence: iOS after the \"i\" look");
     onMain(^{
@@ -276,9 +300,9 @@ static void persistence(void) {
         traceWindow(pill);
         gTrace = 60;
     });
-    runScript(@{@"isILook": @"true"});
+    runScript(@{@"isUseDefault": @"false", @"isILook": @"true"});
     sleep(2);
-    onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after applying"); });
+    onMain(^{ check(visiblePills(YES) == 0, @"no pill is drawn after applying"); dumpPainted(@"with the i look"); });
     onMain(^{ // the worst iOS can do to a view we hid, and a pill it creates later
         for (UIView *p in gPills) p.hidden = NO;
         UIView *fresh = [[objc_getClass("_SBGainMapView") alloc] initWithFrame:CGRectMake(100, 100, 126, 37)];
@@ -329,18 +353,19 @@ static void runAll(void) {
     if (!gIsland || !gBackground) return;
 
     CGFloat d = w * 0.065;
+    onMain(^{ dumpPainted(@"before"); });
     waitForScreenshot(@"0-before");
     scenario(@"1-default", @{}, 0, d, 1, NO);
     scenario(@"2-default-again", @{}, 0, d, 1, NO);
     scenario(@"3-custom-position",
              @{@"isUseDefault": @"false", @"isCustomPosition": @"true", @"valueX": @"-20", @"valueY": @"150"},
              -20, 150, 1, NO);
-    scenario(@"4-transparent-hidden", @{@"isTransparent": @"true", @"isHide": @"true"}, 0, d, 0, YES);
+    scenario(@"4-transparent-hidden", @{@"isUseDefault": @"false", @"isTransparent": @"true", @"isHide": @"true"}, 0, 0, 0, YES);
     scenario(@"5-scale-and-alpha",
              @{@"isUseDefault": @"false", @"isScalePosition": @"true", @"percent": @"0.2",
                @"isCustomAlpha": @"true", @"valueAlpha": @"0.30"},
              0, w * 0.2, 0.3, NO);
-    scenario(@"6-i-look", @{@"isILook": @"true"}, 0, 44, 1, YES);
+    scenario(@"6-i-look", @{@"isUseDefault": @"false", @"isILook": @"true"}, 0, 44, 0, YES);
     scenario(@"7-all-off", @{@"isUseDefault": @"false"}, 0, 0, 1, NO);
     onMain(^{ check(hiddenPills() == hiddenBefore, @"pill views are back to how iOS had them"); });
     persistence();
