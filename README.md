@@ -39,6 +39,17 @@ are kept. No respring needed. The phone can freeze for some seconds while the tw
 The same source also lists **mineland Classic**, with the original tweak's own options: position, opacity and
 transparency. It does not remove the black pill while the island is idle. Install one of the two at a time.
 
+## Haptic Boost for jinsb
+
+The folder `jinsb` is a source for [jinsb](https://github.com/34306/jinsb), not for Cyanide. Add this address there:
+
+```
+https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/jinsb
+```
+
+**Haptic Boost** makes SpringBoard's haptics stronger for phones with a weaker motor, and keeps light, medium and
+heavy different. The script and its settings are in `jinsb/src`; `make_source.py` of jinsb builds the rest.
+
 ## Undo
 
 Turn **Enabled** off, then **Remove** and **Install**. After that you can remove it for good. Or just respring.

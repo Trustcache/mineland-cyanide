@@ -1,0 +1,44 @@
+// node jinsb/src/test.js : runs the built Haptic Boost against a mock of the jinsb script API with a fake clock
+"use strict";
+const fs = require("fs"), path = require("path"), assert = require("assert"), crypto = require("crypto");
+const root = path.join(__dirname, ".."), entry = JSON.parse(fs.readFileSync(path.join(root, "repo.json"), "utf8")).packages.find(p => p.id === "trustcache.hapticboost");
+const file = fs.readFileSync(path.join(root, entry.file)); assert.equal(crypto.createHash("sha256").update(file).digest("hex"), entry.sha256);
+const pkg = JSON.parse(file);
+assert(pkg.script.includes(`VERSION = "${pkg.version}"`));
+function world(prefs = {}, gone = [], how = "ivar") {
+    let t = 0, n = 0; const timers = [], felt = [], hooks = {}, logs = []; let change, flip;
+    const values = { ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...prefs };
+    const S = "impactOccurred", I = "impactOccurredWithIntensity:";
+    const generator = style => { const id = `<UIImpactFeedbackGenerator: 0x${(++n).toString(16)}>`;
+        const native = (sel, ...a) => () => { sel === S || sel === "impactOccurredAtLocation:" ? g.call(I, 1) : felt.push([+t.toFixed(3), style, +a[0].toFixed(3)]); };   // iOS's own methods call each other
+        const g = { toString: () => id, call: (sel, ...a) => {
+            if (sel === "respondsToSelector:") return a[0] === "_ivarDescription" ? how !== "none" : false;
+            if (sel === "_ivarDescription") return how === "ivar" ? `${id}:\nin UIImpactFeedbackGenerator:\n\t_style (long): ${style}\nin UIFeedbackGenerator:\n\t_view (UIView*): nil` : "in X:\n\t_a (long): 5";
+            assert(/^impactOccurred/.test(sel), sel); const h = hooks["UIImpactFeedbackGenerator " + sel], o = native(sel, ...a); h ? h(g, (...b) => b.length ? native(sel, ...b)() : o(), ...a) : o(); },
+            initWithStyle_: s => generator(s) }; return g; };
+    const env = { cls: () => ({ alloc: () => generator(-1), call: () => false }), log: (...a) => logs.push(a.join(" ")), device: { model: "iPhone18,4", system: "27.0.1" }, pref: k => values[k],
+        hook: (c, s, f) => gone.includes(s) ? false : (hooks[c + " " + s] = f, true), onPrefs: f => { change = f; }, onSwitch: f => { flip = f; }, after: (s, f) => timers.push([t + s, f]) };
+    new Function(...Object.keys(env), pkg.script)(...Object.values(env));
+    const wait = s => { const end = t + s; for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > end) break; const x = timers.shift(); t = x[0]; x[1](); } t = end; };
+    const take = f => { felt.length = 0; f(); wait(0.5); return felt.map(x => x.slice(1)); };
+    const w = { wait, take, felt, logs, values, generator, change: () => change(), flip: v => flip(v), hooks,
+        teach: style => { const g = generator(style); take(() => g.call(S)); return i => take(() => i === undefined ? g.call(S) : g.call(I, i)); },
+        tick: () => take(() => hooks["UISelectionFeedbackGenerator selectionChanged"]({}, () => felt.push([t, "apple", 1]))) };
+    return w;
+}
+const start = (...a) => { const w = world(...a); wait3(w); return w; }, wait3 = w => { w.wait(3); w.felt.length = 0; };
+// the start plays light, medium, heavy: three different ones
+let w = world(); w.wait(3); assert.deepEqual(w.felt.map(x => x.slice(1)), [[1, 0.55], [2, 0.85], [2, 1], [2, 1]]);
+// every kind stays apart, for every position of the sliders
+w = start(); assert.deepEqual([w.teach(0)(), w.teach(1)(), w.teach(2)(), w.teach(3)(), w.teach(4)(), w.tick()], [[[1, 0.55]], [[2, 0.85]], [[2, 1], [2, 1]], [[1, 0.55]], [[2, 0.85]], [[1, 0.35]]]);
+for (let light = 10; light <= 80; light += 5) for (let medium = 30; medium <= 100; medium += 5) for (const tick of [5, 35, 60]) { w = start({ light, medium, tick, double: true }); const s = [w.tick(), w.teach(0)(), w.teach(1)()].map(x => x[0][1]); assert(s[0] < s[1] * 0.81 && s[1] < s[2] * 0.81, [light, medium, tick, s].join()); assert.equal(w.teach(2)().length, 2); }
+// gentler requests stay gentler, nothing is above 1
+w = start(); const heavy = w.teach(2); assert.deepEqual([heavy(0)[0], heavy(0.5)[0], heavy(9)[0]], [[2, 0.5], [2, 0.75], [2, 1]]);
+assert.deepEqual(start({ tick: 0 }).tick(), [["apple", 1]]); assert.equal(start({ double: false }).teach(2)().length, 1);
+// off, unknown generators, missing methods
+w = start(); w.flip(false); assert.deepEqual(w.teach(0)(), [[0, 1]]); assert.deepEqual(w.tick(), [["apple", 1]]); w.flip(true);
+w = start({}, [], "odd"); assert.deepEqual(w.teach(0)(), [[2, 0.85]]); assert(w.logs.some(l => /please send this/.test(l)));
+assert.match(start({}, ["impactOccurredAtLocation:"]).logs[0], /not on this iOS: .*AtLocation/);
+// moving a slider plays one sample, of the last position
+w = start({ double: false }); w.change(); w.wait(0.1); w.change(); w.wait(3); assert.equal(w.felt.length, 3);
+console.log("haptic boost: all passed");

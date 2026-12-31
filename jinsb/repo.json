@@ -1,0 +1,18 @@
+{
+ "name": "Trustcache",
+ "description": "Tweaks for jinsb, iOS 27.",
+ "packages": [
+  {
+   "id": "trustcache.hapticboost",
+   "name": "Haptic Boost",
+   "version": "0.1.0",
+   "author": "Trustcache",
+   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different.",
+   "section": "System",
+   "file": "packages/trustcache.hapticboost-0.1.0.json",
+   "sha256": "96435e99bba47ea36cc5c8937d1f8310c5e54f1052b33bd32841f07b1c9c2dff",
+   "icon": "icons/trustcache.hapticboost.png"
+  }
+ ],
+ "icon": "icon.png"
+}
