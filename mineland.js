@@ -15,6 +15,7 @@
 // @param: switch | isEnabled | Enabled | true
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOutline | Island Outline | false
+// @param: slider | islandSize | Island Size | 1.06 | 1.0-1.2
 // @param: switch | blackToClear | Black to Clear | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
@@ -22,7 +23,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "2.9.0";
+    var VERSION = "3.0.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -40,8 +41,8 @@
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
-    // Without the two gain map views, the black pill comes back in Siri.
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView"];
+    // Their gain map views are inside the two "...SubBackgroundParent", see above.
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -156,6 +157,7 @@
     var opt = {
         enabled: typeof isEnabled === "undefined" || on(isEnabled),
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
+        size:    typeof islandSize === "undefined" ? 1.06 : islandSize,
         outline: typeof islandOutline !== "undefined" && on(islandOutline),
         clear:   typeof blackToClear === "undefined" || on(blackToClear),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
@@ -234,8 +236,14 @@
 
     // The offset is stored on the layer as an absolute value, so applying twice
     // never adds up, and a layout pass that resets the frame does not lose it.
-    function applyOffset(layer, y) {
-        ui(layer, "setValue:forKeyPath:", number(y), str("sublayerTransform.translation.y"));
+    // The island is as tall as the cutouts, so they cover its edges. A bigger
+    // island shows them. Layers scale around the middle of the screen; the move
+    // keeps the island's own centre (PILL_CENTRE) where it is.
+    var SCREEN_CENTRE = 456, PILL_CENTRE = 38.33;
+    function wantedSize() { return !opt.enabled || opt.away ? 1 : parseNumber(opt.size, 1.06, 1, 1.2, "Island Size"); }
+    function applyOffset(layer, y, size) {
+        ui(layer, "setValue:forKeyPath:", number(size), str("sublayerTransform.scale"));
+        ui(layer, "setValue:forKeyPath:", number(y + (SCREEN_CENTRE - PILL_CENTRE) * (size - 1)), str("sublayerTransform.translation.y"));
     }
 
     // iOS shows its black views again whenever it lays the island out, and a
@@ -435,27 +443,34 @@
                 if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
             });
         });
-        applyBlackToClear(list, containerClass);
+        if (timeLeft()) applyBlackToClear(list, containerClass);
+        else say("no time left for Black to Clear");
         if (!timeLeft() && opt.outline) { say("no time left for the outline"); opt.outline = false; }
         applyOutline(settings, list, containerClass, home);
         if (timeLeft()) applyShadowPicture(home, list, containerClass);
         else say("no time left for the shadow picture");
     }
 
-    // Siri covers the windows of the island, and the display could then fill its
-    // pill again. The window of the camera and microphone dot stays above Siri,
-    // so it gets a second layer. Nothing that iOS put there is changed.
+    // While Siri is open, iOS takes the island's windows off the screen, and the
+    // display fills its pill until they are back. So the window of the camera and
+    // microphone dot and the one of the status bar get a layer of ours as well.
+    // Nothing that iOS put there is changed.
+    var HOST_WINDOWS = ["SBRecordingIndicatorWindow", "SBStatusBarWindow"];
     function applySiri(scenes) {
-        var windowClass = cls("SBRecordingIndicatorWindow");
-        var host = "0x0";
+        var hosts = ["0x0", "0x0"];
+        var classes = HOST_WINDOWS.map(cls);
         each(scenes, 48, function (scene) {
-            if (isPtr(host)) return;
+            if (isPtr(hosts[0]) && isPtr(hosts[1])) return;
             each(uiIfHas(scene, "windows"), 24, function (win) {
-                if (!isPtr(host) && isKind(win, windowClass)) host = ui(win, "layer");
+                classes.forEach(function (windowClass, i) {
+                    if (!isPtr(hosts[i]) && isKind(win, windowClass)) hosts[i] = ui(win, "layer");
+                });
             });
         });
-        if (isPtr(host)) setOwnPill(host);
-        else say("the window above Siri was not found");
+        hosts.forEach(function (host, i) {
+            if (isPtr(host)) setOwnPill(host);
+            else say("no " + HOST_WINDOWS[i]);
+        });
     }
 
     // -------------------------------------------------------------------- run
@@ -484,7 +499,7 @@
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
             homes.push(layer);
             if (!isPtr(layer)) return;
-            applyOffset(layer, y);
+            applyOffset(layer, y, wantedSize());
             moved++;
             if (!applyAlpha(controller, controllerClass, "containerBackgroundParent", alpha)) problems.push("background not found");
             pills += applyPills(controller, controllerClass, ISLAND_PILLS);
