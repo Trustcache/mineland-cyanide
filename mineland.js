@@ -1,54 +1,67 @@
-// mineland.js - mineland for Cyanide (QuickLoader / repo tweak)
+// i-shaped for Cyanide (QuickLoader / repo tweak)
 //
-// Port of the jailbreak tweak "mineland" 2.1 by 34306 (Huy Nguyen) and
-// Duy Tran Khanh: https://github.com/34306/mineland (MIT, see LICENSE).
+// Shows the two camera cutouts of the iPhone Air separately (the "i" look) and
+// makes the Dynamic Island see-through. The "i" look and this port are by
+// Trustcache. Based on the jailbreak tweak "mineland"
+// 2.1 by 34306 (Huy Nguyen) and Duy Tran Khanh:
+// https://github.com/34306/mineland (MIT, see LICENSE).
 //
 // The original hooks SpringBoard methods. Cyanide scripts cannot hook; they can
 // only send Objective-C messages. So this script finds the live Dynamic Island
-// objects and changes the same properties once. Nothing is written to disk: a
-// respring undoes everything.
+// objects and changes them once. Every run sets the whole state, so a run with
+// other options needs no respring, and a run with Enabled off undoes it all.
+// Nothing is written to disk.
 //
-// Options. The first two are presets: each one ignores every option below it.
-// @param: switch | isUseDefault | Default Settings (ignores all below) | true
-// @param: switch | isILook | "i" Look (ignores all below) | false
-// @param: switch | isHide | Hide Black Pill when not used | false
-// @param: switch | isCustomPosition | Custom Position | false
-// @param: text | valueX | Offset X (points) | 0
-// @param: text | valueY | Offset Y (points) | 20
-// @param: switch | isScalePosition | Position by Screen Size | false
-// @param: text | percent | Screen Size Factor | 0.065
-// @param: switch | isCustomAlpha | Custom Alpha | false
-// @param: slider | valueAlpha | Alpha | 0.60 | 0.0-1.0
-// @param: switch | isTransparent | Dynamic Island Transparent | false
-// @param: switch | debugReport | Copy Debug Report (then paste it) | false
+// @param: switch | isEnabled | Enabled | true
+// @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
+// @param: switch | islandOutline | Island Outline | false
+// @param: switch | blackToClear | Black to Clear | true
+// @param: switch | islandOnTop | Island on Top | false
+// @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "1.3.0";
+    var VERSION = "3.4.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
-    var TIME_BUDGET_MS = 11000;
+    var TIME_BUDGET_MS = 13000;
     var MAX_CONTROLLERS = 24;
-    // The views that hold everything iOS paints black over the cutouts, by the
-    // variable that points to them (present in every SpringBoard of iOS 27).
-    var ISLAND_BLACK = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
-    var CURTAIN_BLACK = ["curtainView", "highLevelSubBackgroundParent"];
-    // Far enough above the screen that nothing of them can be seen.
+
+    // CAGainMapLayers tell the display what to do around the camera cutouts. Mode
+    // "gainFill" (the idle island) makes it draw its built-in black pill at a
+    // fixed place, wherever the layer is; it does the same when there is no such
+    // layer. While the island is in use iOS uses the "gainBorder" modes, which
+    // leave the area between the cutouts alone. So this script hides every such
+    // layer of iOS and adds a small one of its own, inside the long cutout.
+    var PILL_MODE = "gainBorderRenderFill";
+    var PILL = [["bounds.size.width", 40], ["bounds.size.height", 16], ["position.x", 230], ["position.y", 38.5]];
+
+    // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
+    var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
+    var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
+    // Their gain map views are inside the two "...SubBackgroundParent", see above.
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "contentBorderView"];
     var OFF_SCREEN = -3000;
-    // "i" look: the cutouts of the iPhone Air end about 57 points from the top
-    // and the island starts at 20, so 44 puts it clear below them.
-    var I_LOOK_OFFSET = 44;
+
+    // How far the island moves, in points.
+    var BELOW = 44, AWAY = OFF_SCREEN;
 
     var startedAt = Date.now();
 
     // ---------------------------------------------------------------- helpers
 
-    function say(text) { log("[mineland] " + text); }
+    function say(text) { log("[i-shaped] " + text); }
 
     function isPtr(v) {
         // Class and object pointers are always above 4 GB on arm64.
         return typeof v === "string" && parseInt(v, 16) >= 0x100000000;
+    }
+
+    var classes = {};
+    function cls(name) {
+        if (!(name in classes)) classes[name] = r_class(name);
+        return classes[name];
     }
 
     function toInt(v) {
@@ -64,8 +77,9 @@
 
     function timeLeft() { return Date.now() - startedAt < TIME_BUDGET_MS; }
 
-    // Worker thread. Only for results that need nobody to keep them alive:
-    // numbers, BOOLs and array elements. Nothing retains an object returned
+    // Worker thread, much faster. Only for objects that nothing else uses yet, and
+    // for results that need nobody to keep them alive: numbers, BOOLs and array
+    // elements. Nothing retains an object returned
     // here, so SpringBoard may free it before the next call.
     function call(obj, sel, a, b) {
         return isPtr(obj) ? r_msg2(obj, sel, a || 0, b || 0) : "0x0";
@@ -73,8 +87,8 @@
 
     // Main thread: everything in UIKit and Core Animation, and every call that
     // returns an object. Cyanide keeps the objects returned here alive.
-    function ui(obj, sel, a, b) {
-        return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0) : "0x0";
+    function ui(obj, sel, a, b, c, d) {
+        return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0, c || 0, d || 0) : "0x0";
     }
 
     function has(obj, sel) { return isPtr(obj) && !!r_responds(obj, sel); }
@@ -112,10 +126,15 @@
 
     // The bridge cannot pass a CGFloat, but it can pass an NSNumber object.
     // valueForKey:"doubleValue" turns the NSDecimalNumber into a plain NSNumber.
+    var numbers = {};
     function number(value) {
-        var dec = ui(r_class("NSDecimalNumber"), "decimalNumberWithString:", str(value.toFixed(4)));
+        var text = value.toFixed(4);
+        if (numbers[text]) return numbers[text];
+        if (value >= 0 && value === Math.floor(value)) return numbers[text] = ui(cls("NSNumber"), "numberWithInteger:", value);
+        var dec = ui(cls("NSDecimalNumber"), "decimalNumberWithString:", str(text));
         var num = ui(dec, "valueForKey:", str("doubleValue"));
-        return isPtr(num) ? num : dec;
+        numbers[text] = isPtr(num) ? num : dec;
+        return numbers[text];
     }
 
     // Accepts "0.065" and "0,065". Falls back when the field is empty or wrong.
@@ -135,60 +154,20 @@
 
     function on(value) { return value === true || value === "true"; }
 
-    // The presets come first and use none of the other options, so nothing set
-    // earlier can mix with them.
-    function readOptions() {
-        var none = { useDefault: false, iLook: false, hide: false, customPos: false, x: "0", y: "20",
-                     scalePos: false, percent: "0.065", customAlpha: false, alpha: 0.6, transparent: false };
-        if (typeof isUseDefault === "undefined" || on(isUseDefault)) {
-            none.useDefault = true;
-            return none;
-        }
-        if (typeof isILook !== "undefined" && on(isILook)) {
-            none.iLook = true;
-            none.hide = true;
-            none.transparent = true;
-            return none;
-        }
-        return {
-            useDefault:  false,
-            iLook:       false,
-            hide:        on(isHide),
-            customPos:   on(isCustomPosition),
-            x:           valueX,
-            y:           valueY,
-            scalePos:    on(isScalePosition),
-            percent:     percent,
-            customAlpha: on(isCustomAlpha),
-            alpha:       valueAlpha,
-            transparent: on(isTransparent)
-        };
-    }
-    var opt = readOptions();
+    var opt = {
+        enabled: typeof isEnabled === "undefined" || on(isEnabled),
+        opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
+        outline: typeof islandOutline !== "undefined" && on(islandOutline),
+        clear:   typeof blackToClear === "undefined" || on(blackToClear),
+        onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
+        away:    typeof hideIsland !== "undefined" && on(hideIsland)
+    };
 
-    // Same precedence as the original: default setup, custom position, scale.
-    function wantedOffset(screenWidth) {
-        if (opt.useDefault) return { x: 0, y: screenWidth * 0.065, why: "default setup" };
-        if (opt.iLook) return { x: 0, y: I_LOOK_OFFSET, why: "\"i\" look" };
-        if (opt.customPos) {
-            return {
-                x: parseNumber(opt.x, 0, -500, 500, "Offset X"),
-                y: parseNumber(opt.y, 20, -1000, 1000, "Offset Y"),
-                why: "custom position"
-            };
-        }
-        if (opt.scalePos) {
-            var p = parseNumber(opt.percent, 0.065, -1, 1, "Screen size factor");
-            return { x: 0, y: screenWidth * p, why: "screen size x " + p };
-        }
-        return { x: 0, y: 0, why: "Apple's position" };
-    }
-
-    // Same precedence as the original: custom alpha, transparent, opaque.
-    function wantedAlpha() {
-        if (opt.customAlpha) return parseNumber(opt.alpha, 0.6, 0, 1, "Alpha");
-        return opt.transparent ? 0 : 1;
-    }
+    function wantedOffset() { return !opt.enabled ? 0 : opt.away ? AWAY : opt.onTop ? 0 : BELOW; }
+    function stillAlpha() { return !opt.enabled || opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
+    // iOS's own background only shows while the island moves, and is cut off at the
+    // end. The tint of applyTint replaces it.
+    function movingAlpha() { return opt.enabled ? 0 : 1; }
 
     // ------------------------------------------------- finding the live island
 
@@ -197,9 +176,9 @@
     function sceneList() { return ui(ui(app, "connectedScenes"), "allObjects"); }
 
     function findWindows(scenes) {
-        var windowClass = r_class("SBSystemApertureWindow");
-        var sceneClasses = [r_class("SBSystemApertureWindowScene"),
-                            r_class("SBSystemApertureCurtainWindowScene")];
+        var windowClass = cls("SBSystemApertureWindow");
+        var sceneClasses = [cls("SBSystemApertureWindowScene"),
+                            cls("SBSystemApertureCurtainWindowScene")];
         var found = [];
         each(scenes, 48, function (scene) {
             if (!isKind(scene, sceneClasses[0]) && !isKind(scene, sceneClasses[1])) return;
@@ -212,7 +191,7 @@
 
     // Returns the island's controllers and adds the curtain's to curtains.
     function findControllers(windows, scenes, controllerClass, curtains) {
-        var curtainClass = r_class("SBSystemApertureCurtainViewController");
+        var curtainClass = cls("SBSystemApertureCurtainViewController");
         var found = [];
         var queue = [];
         var seen = 0;
@@ -227,7 +206,7 @@
         if (found.length) return found;
 
         // Fallback: ask SpringBoard for the object that owns the island.
-        var ownerClass = r_class("SBSystemApertureController");
+        var ownerClass = cls("SBSystemApertureController");
         var owners = [];
         addOnce(owners, uiIfHas(app, "systemApertureControllerForMainDisplay"));
         if (!owners.length) {
@@ -245,154 +224,403 @@
 
     // Reads a private variable with key-value coding. The names used here exist
     // in SpringBoard on every iOS version this script allows (27.0 to 27.3).
+    var readable = {};
     function readVariable(obj, cls, key) {
-        if (!toBool(call(cls, "accessInstanceVariablesDirectly"))) return "0x0";
+        if (!(cls in readable)) readable[cls] = toBool(call(cls, "accessInstanceVariablesDirectly"));
+        if (!readable[cls]) return "0x0";
         return ui(obj, "valueForKey:", str(key));
     }
 
     // ---------------------------------------------------------------- changes
 
-    // The original adds the offset to the view's frame. Here the same shift is
-    // stored on the layer as an absolute value, so applying twice never adds up
-    // and a layout pass that resets the frame does not lose it.
-    function applyOffset(layer, offset) {
-        ui(layer, "setValue:forKeyPath:", number(offset.x), str("sublayerTransform.translation.x"));
-        ui(layer, "setValue:forKeyPath:", number(offset.y), str("sublayerTransform.translation.y"));
-        var now = ui(layer, "valueForKeyPath:", str("sublayerTransform.translation.y"));
-        // integerValue drops the fraction; its low 32 bits are enough here.
-        var got = parseInt(String(call(now, "integerValue")).slice(-8).replace(/^0x/, ""), 16) | 0;
-        return isPtr(now) && Math.abs(got - offset.y) <= 1.01;
-    }
-
-    // Portrait width in points, like [UIScreen mainScreen].bounds.size.width.
-    function screenWidthFrom(layer) {
-        var w = toInt(call(ui(layer, "valueForKeyPath:", str("bounds.size.width")), "integerValue"));
-        var h = toInt(call(ui(layer, "valueForKeyPath:", str("bounds.size.height")), "integerValue"));
-        var width = Math.min(w, h);
-        return width >= 300 && width <= 1100 ? width : 0;
-    }
-
-    function applyAlpha(controller, controllerClass, alpha) {
-        var background = readVariable(controller, controllerClass, "containerBackgroundParent");
-        if (!isKind(background, r_class("UIView"))) return false;
-        ui(background, "setValue:forKey:", number(alpha), str("alpha"));
-        return true;
+    // The offset is stored on the layer as an absolute value, so applying twice
+    // never adds up, and a layout pass that resets the frame does not lose it.
+    function applyOffset(layer, y) {
+        ui(layer, "setValue:forKeyPath:", number(y), str("sublayerTransform.translation.y"));
     }
 
     // iOS shows its black views again whenever it lays the island out, and a
-    // script cannot hook that. So nothing that iOS sets itself is changed:
-    // the contents are shifted off the screen the same way the island is moved,
-    // and an animation that never ends keeps the view hidden as well.
+    // script cannot hook that. So iOS's own "hidden" is left alone: a finished
+    // animation whose last value stays keeps the view hidden. It is over at once,
+    // because one that keeps running could cost battery.
+    var hidden = null;
     function hideAnimation() {
-        var anim = ui(r_class("CABasicAnimation"), "animationWithKeyPath:", str("hidden"));
-        if (!isPtr(anim)) return "0x0";
-        var yes = number(1);
-        ui(anim, "setFromValue:", yes);
-        ui(anim, "setToValue:", yes);
-        ui(anim, "setValue:forKey:", number(1000000), str("duration"));
-        ui(anim, "setRemovedOnCompletion:", 0);
-        return anim;
+        if (hidden) return hidden;
+        hidden = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("hidden"));
+        call(hidden, "setFromValue:", number(1));
+        call(hidden, "setToValue:", number(1));
+        call(hidden, "setFillMode:", str("forwards"));
+        call(hidden, "setRemovedOnCompletion:", 0);
+        return hidden;
+    }
+    function setHidden(layer, hide) {
+        if (hide) ui(layer, "addAnimation:forKey:", hideAnimation(), str("mineland.hide"));
+        else ui(layer, "removeAnimationForKey:", str("mineland.hide"));
     }
 
-    // Hides the black views, or gives them back to iOS. Returns how many exist.
-    function applyHide(controllers, curtains, controllerClass) {
-        var viewClass = r_class("UIView");
-        var curtainClass = r_class("SBSystemApertureCurtainViewController");
-        var views = [];
-        function collect(owners, cls, keys) {
-            owners.forEach(function (owner) {
-                keys.forEach(function (key) {
-                    var view = readVariable(owner, cls, key);
-                    if (!isKind(view, viewClass)) { say("no " + key); return; }
-                    if (views.indexOf(view) < 0) { views.push(view); say((opt.hide ? "hiding " : "showing ") + key); }
+    // The background exists twice: the second one is used while Siri is open.
+    function applyAlpha(owner, ownerClass, key, alpha) {
+        var background = readVariable(owner, ownerClass, key);
+        if (!isKind(background, cls("UIView"))) return false;
+        ui(background, "setValue:forKey:", number(alpha), str("alpha"));
+        if (key === "highLevelBackgroundParent") setHidden(ui(background, "layer"), alpha === 0);
+        return true;
+    }
+
+    // Hides iOS's own pills, or gives them back.
+    function applyPills(owner, ownerClass, keys) {
+        var done = 0;
+        keys.forEach(function (key) {
+            var view = readVariable(owner, ownerClass, key);
+            if (!isKind(view, cls("UIView"))) { say("no " + key); return; }
+            var layer = ui(view, "layer");
+            ui(layer, "setValue:forKeyPath:", number(opt.enabled ? OFF_SCREEN : 0), str("sublayerTransform.translation.y"));
+            setHidden(layer, opt.enabled);
+            done++;
+        });
+        return done;
+    }
+
+    // Our own layer. It is remembered on its host layer, so that the next run
+    // does not add another one.
+    function setOwnPill(host) {
+        var key = str("minelandPill");
+        var old = ui(host, "valueForKey:", key);
+        if (opt.enabled && isPtr(old)) return;
+        if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(host, "setValue:forKey:", 0, key); }
+        if (!opt.enabled) return;
+        var pill = ui(cls("CAGainMapLayer"), "layer");
+        if (!isPtr(pill)) { say("no CAGainMapLayer"); return; }
+        ui(pill, "setRenderMode:", str(PILL_MODE));
+        PILL.forEach(function (p) { ui(pill, "setValue:forKeyPath:", number(p[1]), str(p[0])); });
+        ui(host, "addSublayer:", pill);
+        ui(host, "setValue:forKey:", pill, key);
+    }
+
+    // iOS's own background stays on the screen while the island is empty. So it is
+    // hidden, and the view that iOS makes for each running activity gets a colour
+    // instead. The appearance proxy gives it to every such view made from now on.
+    // The bridge cannot pass a CGFloat, but CIColor reads its values from text.
+    function makeColor(text) {
+        if (!isPtr(r_class("CIColor"))) {
+            ui(ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework")), "load");
+        }
+        var mixed = ui(r_class("CIColor"), "colorWithString:", str(text));
+        return isPtr(mixed) ? ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor") : "0x0";
+    }
+    // Icons with a black background of their own lose it to Black to Clear, and any
+    // tint behind them as well. So the tint is behind the island's content instead,
+    // in Apple's outline view (see applyOutline), which iOS shows at 35 %. Only what
+    // is above that still goes to the activity's view.
+    var LINE_ALPHA = 0.35;
+    function behindAlpha(alpha) { return opt.clear ? Math.min(1, alpha / LINE_ALPHA) : 0; }
+    var tint = "0x0";
+    function applyTint(alpha) {
+        var proxy = uiIfHas(cls("SAUIElementView"), "appearance");
+        if (!isPtr(proxy)) { say("no view to tint"); return false; }
+        if (alpha) {
+            var text = "0 0 0 " + alpha.toFixed(3);
+            if (opt.clear && alpha > LINE_ALPHA) {
+                // With Black to Clear, brightness decides the opacity: a third of it in
+                // each of red, green and blue adds up to the wanted one.
+                var third = ((1 - (1 - alpha) / (1 - LINE_ALPHA)) / 3).toFixed(4);
+                text = third + " " + third + " " + third + " 1";
+            }
+            // Black is invisible with Black to Clear. It is for a second bubble that
+            // iOS makes later, which does not have the filter.
+            tint = ui(cls("UIColor"), "colorWithCGColor:", makeColor(text));
+            if (!isPtr(tint)) { say("could not make the colour"); return false; }
+        }
+        ui(proxy, "setBackgroundColor:", isPtr(tint) ? tint : 0);
+        return true;
+    }
+
+    // The proxy does not reach the activities that are on the screen already.
+    function applyLiveTint(containers, containerClass) {
+        var elementClass = cls("SAUIElementView");
+        function paint(view) {
+            if (!isKind(view, elementClass)) return false;
+            ui(view, "setBackgroundColor:", isPtr(tint) ? tint : 0);
+            return true;
+        }
+        containers.forEach(function (container) {
+            each(ui(readVariable(container, containerClass, "rotatingContentView"), "subviews"), 3, function (view) {
+                if (!paint(view)) each(ui(view, "subviews"), 6, paint);
+            });
+        });
+    }
+
+    // When an activity leaves, iOS fades in a black picture over the cameras to
+    // hide them, keeps it for a second and then drops it at once. Every activity
+    // has an image view of its own for it, but UIKit shares the picture. So its
+    // content is swapped for an empty one, and Apple's is kept to put it back.
+    function applyShadowPicture(home, containers, containerClass) {
+        var key = str("minelandPicture"), empty = opt.enabled && !opt.clear;
+        var apple = ui(home, "valueForKey:", key);
+        if (!empty && !isPtr(apple)) return; // never swapped
+        var name = str("elementContentTransitionShadow");
+        var pictures = [], views = [];
+        // The activity on the screen now has the picture for certain.
+        containers.forEach(function (container) {
+            var content = readVariable(container, containerClass, "rotatingContentView");
+            each(ui(content, "subviews"), 3, function (element) {
+                each(ui(element, "subviews"), 6, function (view) {
+                    if (views.length || !isKind(view, cls("UIImageView"))) return;
+                    var picture = ui(view, "image"), asset = uiIfHas(picture, "imageAsset");
+                    if (!has(asset, "assetName") || !toBool(call(ui(asset, "assetName"), "isEqualToString:", name))) return;
+                    addOnce(pictures, picture);
+                    addOnce(views, view);
                 });
             });
-        }
-        collect(controllers, controllerClass, ISLAND_BLACK);
-        collect(curtains, curtainClass, CURTAIN_BLACK);
-
-        var anim = opt.hide ? hideAnimation() : "0x0";
-        var shift = number(opt.hide ? OFF_SCREEN : 0);
-        views.forEach(function (view) {
-            var layer = ui(view, "layer");
-            ui(layer, "setValue:forKeyPath:", shift, str("sublayerTransform.translation.y"));
-            if (opt.hide) ui(layer, "addAnimation:forKey:", anim, str("mineland.hide"));
-            else ui(layer, "removeAnimationForKey:", str("mineland.hide"));
         });
-        return views.length;
+        // Nothing runs now: ask UIKit for the picture that it will share later.
+        if (!pictures.length) {
+            var bundle = ui(cls("NSBundle"), "bundleForClass:", cls("SAUIElementView"));
+            addOnce(pictures, ui(cls("UIImage"), "imageNamed:inBundle:withConfiguration:", name, bundle, 0));
+        }
+        if (!pictures.length) { say("no shadow picture"); return; }
+        if (!isPtr(apple) && empty) {
+            apple = ui(pictures[0], "valueForKey:", str("content"));
+            ui(home, "setValue:forKey:", apple, key);
+        }
+        if (isPtr(apple)) {
+            var content = empty ? ui(ui(cls("UIImage"), "new"), "valueForKey:", str("content")) : apple;
+            if (!isPtr(content)) { say("no empty picture"); return; }
+            pictures.forEach(function (picture) { ui(picture, "setValue:forKey:", content, str("content")); });
+        }
+        views.forEach(function (view) { setHidden(ui(view, "layer"), empty); });
+        say("shadow picture " + (empty ? "emptied" : "as Apple made it") + ", " + pictures.length + " found, " + views.length + " on the screen");
     }
 
-    // Puts a description of the island's views on the clipboard.
-    function copyReport(windows) {
-        var text = ui(r_class("NSMutableString"), "string");
-        function add(string) { if (isPtr(string)) ui(text, "appendString:", string); }
-        add(str("mineland " + VERSION + " " + JSON.stringify(opt) + "\n"));
-        windows.forEach(function (win) {
-            add(str("\n== island window\n"));
-            if (has(win, "recursiveDescription")) add(ui(win, "recursiveDescription"));
-        });
-        var windowClass = r_class("UIWindow");
-        if (has(windowClass, "allWindowsIncludingInternalWindows:onlyVisibleWindows:")) {
-            add(str("\n== all windows\n"));
-            add(ui(ui(windowClass, "allWindowsIncludingInternalWindows:onlyVisibleWindows:", 1, 0), "description"));
+    // Turns black into clear in everything the island shows: a colour matrix that
+    // keeps the colours and makes red + green + blue the new opacity. iOS fades a
+    // black picture over an activity that leaves, so the activity now fades out.
+    // The bridge has no floats, so the 20 numbers come as base64 data.
+    var MATRIX = "AACAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAAAAAAAA=";
+    var MATRIX_TYPE = "e0NBQ29sb3JNYXRyaXg9ZmZmZmZmZmZmZmZmZmZmZmZmZmZ9AA=="; // {CAColorMatrix=ffffffffffffffffffff}
+    function dataBytes(base64) {
+        return ui(ui(ui(cls("NSData"), "alloc"), "initWithBase64EncodedString:options:", str(base64), 0), "bytes");
+    }
+    function applyBlackToClear(containers, containerClass) {
+        var filters = "0x0";
+        if (opt.enabled && opt.clear && containers.length) {
+            var bytes = dataBytes(MATRIX), type = dataBytes(MATRIX_TYPE);
+            var matrix = isPtr(bytes) && isPtr(type) ? ui(cls("NSValue"), "valueWithBytes:objCType:", bytes, type) : "0x0";
+            var filter = ui(cls("CAFilter"), "filterWithType:", str("colorMatrix"));
+            if (!isPtr(matrix) || !isPtr(filter)) { say("no colour filter"); return; }
+            call(filter, "setValue:forKey:", matrix, str("inputColorMatrix"));
+            filters = ui(cls("NSArray"), "arrayWithObject:", filter);
         }
-        ui(ui(r_class("UIPasteboard"), "generalPasteboard"), "setString:", text);
-        say("debug report copied, " + toInt(call(text, "length")) + " characters. Paste it to share it.");
+        containers.forEach(function (container) {
+            var content = readVariable(container, containerClass, "rotatingContentView");
+            if (isKind(content, cls("UIView"))) ui(ui(content, "layer"), "setFilters:", isPtr(filters) ? filters : 0);
+        });
+        say("black to clear " + (isPtr(filters) ? "on" : "off") + ", " + containers.length + " island(s)");
+    }
+
+    // Apple's outline is a grey shape behind the island, a little bigger than it on
+    // every side, so the cutouts never cover it. It follows the island's shape and
+    // goes away with it. Here its inside becomes the island's tint and it gets a
+    // border. It is in a view that has to stay hidden, so it moves into the island's
+    // own view, which has the same position and size.
+    var OUTLINE = "1 1 1 1", OUTLINE_WIDTH = 1.67;
+    function applyOutline(containers, containerClass, alpha) {
+        var fill = behindAlpha(alpha);
+        var show = opt.enabled && !opt.away && (opt.outline || fill > 0);
+        var color = "0x0", inside = "0x0";
+        containers.forEach(function (container) {
+            var line = readVariable(container, containerClass, "darkBkgKeyLineView");
+            if (!isKind(line, cls("UIView"))) { say("no outline view"); return; }
+            var moved = ui(line, "superview") === container;
+            if (!show && !moved) return;
+            var layer = ui(line, "layer");
+            if (show) {
+                if (!isPtr(inside)) {
+                    inside = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("backgroundColor"));
+                    var paint = makeColor("0 0 0 " + fill.toFixed(3));
+                    call(inside, "setFromValue:", paint);
+                    call(inside, "setToValue:", paint);
+                    call(inside, "setFillMode:", str("forwards"));
+                    call(inside, "setRemovedOnCompletion:", 0);
+                    if (opt.outline) color = makeColor(OUTLINE);
+                }
+                ui(layer, "addAnimation:forKey:", inside, str("mineland.clear"));
+                if (opt.outline) ui(layer, "setBorderColor:", color);
+                ui(layer, "setValue:forKey:", number(opt.outline ? OUTLINE_WIDTH : 0), str("borderWidth"));
+                if (!moved) ui(container, "insertSubview:atIndex:", line, 0);
+            } else {
+                var group = readVariable(container, containerClass, "subBackgroundGroupingView");
+                if (isPtr(group)) ui(group, "insertSubview:atIndex:", line, 1);
+                ui(layer, "setValue:forKey:", number(0), str("borderWidth"));
+                ui(layer, "removeAnimationForKey:", str("mineland.clear"));
+            }
+        });
+        say("outline " + (show && opt.outline ? "on" : "off") + ", behind the island " + (show ? fill : 0).toFixed(2) + ", " + containers.length + " island(s)");
+    }
+
+    // The black outline and the black shapes that iOS shows for a moment when the
+    // island empties and while Siri is open. The setting covers islands that iOS
+    // creates later.
+    function applyContainers(controller, controllerClass, home, alpha) {
+        var settings = readVariable(controller, controllerClass, "settings");
+        if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
+        var containers = readVariable(controller, controllerClass, "orderedContainerViews");
+        if (!has(containers, "objectAtIndex:")) return;
+        var containerClass = cls("SBSystemApertureContainerView");
+        var list = [];
+        each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
+        // The parts that show come first. A part that has no time left stays as it is.
+        applyOutline(list, containerClass, alpha);
+        if (timeLeft()) applyBlackToClear(list, containerClass);
+        else say("no time left for Black to Clear");
+        if (timeLeft()) applyLiveTint(list, containerClass);
+        CONTAINER_SHAPES.forEach(function (key) {
+            list.forEach(function (container) {
+                if (!timeLeft()) return;
+                var shape = readVariable(container, containerClass, key);
+                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
+            });
+        });
+        if (timeLeft()) applyShadowPicture(home, list, containerClass);
+        else say("no time left for the shadow picture");
+    }
+
+    // When Search or Siri is closed, it shrinks back into a black island. iOS keeps
+    // that on the screen for 0.7 s more and only then makes its window invisible,
+    // because its own island is meant to be in front of it. iOS posts a notification
+    // right before that wait. From then on this chain of plain Foundation objects
+    // answers it, and does what iOS does later, with iOS's own method:
+    //     window's alpha = 1 - (Search is closed and no gesture is running)
+    // Nothing of Cyanide has to run for it. A respring or Enabled off removes it.
+    var SEARCH_NOTE = "SBAssistantIslandLayoutDidChangeNotification";
+    function pointerBytes(hex) { // little-endian, 8 bytes
+        var text = String(hex).replace(/^0x/, ""), out = [];
+        while (text.length < 16) text = "0" + text;
+        for (var i = 14; i >= 0; i -= 2) out.push(parseInt(text.substr(i, 2), 16));
+        return out;
+    }
+    function base64(bytes) {
+        var set = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", out = "";
+        for (var i = 0; i < bytes.length; i += 3) {
+            var n = bytes[i] << 16 | (bytes[i + 1] || 0) << 8 | (bytes[i + 2] || 0);
+            out += set[n >> 18 & 63] + set[n >> 12 & 63] + (i + 1 < bytes.length ? set[n >> 6 & 63] : "=") + (i + 2 < bytes.length ? set[n & 63] : "=");
+        }
+        return out;
+    }
+    function applySearch(store) {
+        var key = str("minelandSearch"), center = ui(cls("NSNotificationCenter"), "defaultCenter");
+        var old = ui(store, "valueForKey:", key);
+        if (isPtr(old)) {
+            if (opt.enabled) { say("search was set up before"); return; }
+            for (var i = 0; i < 2; i++) ui(center, "removeObserver:", ui(old, "objectAtIndex:", i));
+            ui(store, "setValue:forKey:", 0, key);
+            return;
+        }
+        if (!opt.enabled) return;
+        var stage = cls("SBAssistantIslandStageController");
+        var fits = ["isResidentInactive", "_setHostWindowAlpha:"].every(function (name) {
+            return isPtr(stage) && toBool(call(stage, "instancesRespondToSelector:", r_sel(name)));
+        });
+        if (!fits) { say("no search window code"); return; }
+
+        // Nobody else knows these objects yet, so whatever returns nothing can be sent
+        // from the worker thread, which is much faster.
+        // An object that keeps the last notification in a plain property. It starts
+        // with one about a dictionary, so that there is always something to read.
+        var last = ui(cls("CABasicAnimation"), "animation");
+        var nobody = ui(cls("NSMutableDictionary"), "dictionary");
+        call(nobody, "setObject:forKey:", number(0), str("residentInactive"));
+        call(last, "setFromValue:", ui(cls("NSNotification"), "notificationWithName:object:", str("mineland"), nobody));
+
+        var alpha = ui(cls("NSExpression"), "expressionWithFormat:argumentArray:", str("1 - fromValue.object.residentInactive"), 0);
+        var path = str("fromValue.object.hostWindowAlpha");
+        var slot = ui(cls("NSMutableData"), "dataWithLength:", 8), result = ui(slot, "mutableBytes");
+        // The arguments are read from memory: last, path, result, 2, "invoke".
+        var words = [last, path, result, "0x2", r_sel("invoke")];
+        var memory = ui(ui(cls("NSData"), "alloc"), "initWithBase64EncodedString:options:", str(base64([].concat.apply([], words.map(pointerBytes)))), 0);
+        var start = ui(memory, "bytes");
+        if (![last, alpha, path, result, start].every(isPtr)) { say("could not set up search"); return; }
+        function word(i) { // start + 8 * i, without losing digits
+            var text = String(start).replace(/^0x/, ""), low = parseInt(text.slice(-8), 16) + 8 * i;
+            var high = parseInt(text.slice(0, -8) || "0", 16) + Math.floor(low / 0x100000000);
+            return "0x" + high.toString(16) + ("0000000" + (low % 0x100000000).toString(16)).slice(-8);
+        }
+        function later(target, sel, signature, args) {
+            var invocation = ui(cls("NSInvocation"), "invocationWithMethodSignature:", signature);
+            call(invocation, "setSelector:", r_sel(sel));
+            call(invocation, "setTarget:", target);
+            args.forEach(function (i, n) { if (i !== null) call(invocation, "setArgument:atIndex:", word(i), n + 2); });
+            return invocation;
+        }
+        var LAST = 0, PATH = 1, RESULT = 2, TWO = 3, INVOKE = 4;
+        var read = later(alpha, "expressionValueWithObject:context:", ui(alpha, "methodSignatureForSelector:", r_sel("expressionValueWithObject:context:")), [LAST]);
+        // Two pointer-sized arguments and no result: fits the other four messages.
+        var plain = ui(read, "methodSignatureForSelector:", r_sel("setArgument:atIndex:"));
+        var write = later(last, "setValue:forKeyPath:", plain, [null, PATH]);
+        var steps = ui(cls("NSMutableArray"), "array");
+        [read, later(read, "getReturnValue:", plain, [RESULT]), later(write, "setArgument:atIndex:", plain, [RESULT, TWO]), write].forEach(function (step) {
+            call(steps, "addObject:", step);
+        });
+        var all = later(steps, "makeObjectsPerformSelector:", plain, [INVOKE]);
+        if (toInt(call(steps, "count")) !== 4 || !isPtr(all)) { say("could not set up search"); return; }
+        // The notification centre does not keep its observers alive, our layer does.
+        var keep = ui(cls("NSMutableArray"), "array");
+        [last, all, steps, alpha, path, slot, memory].forEach(function (object) { call(keep, "addObject:", object); });
+        ui(store, "setValue:forKey:", keep, key);
+        ui(center, "addObserver:selector:name:object:", last, r_sel("setFromValue:"), str(SEARCH_NOTE), 0);
+        ui(center, "addObserver:selector:name:object:", all, r_sel("invoke"), str(SEARCH_NOTE), 0);
+        say("search leaves at once");
     }
 
     // -------------------------------------------------------------------- run
 
     function run() {
-        var controllerClass = r_class("SBSystemApertureViewController");
+        var controllerClass = cls("SBSystemApertureViewController");
         if (!isPtr(controllerClass)) {
             throw new Error("this iOS version has no Dynamic Island code; nothing changed");
         }
-        var systemVersion = ui(ui(r_class("UIDevice"), "currentDevice"), "systemVersion");
-        var major = toInt(call(systemVersion, "integerValue"));
-        if (major !== 27) {
-            throw new Error("not checked on iOS " + major + "; nothing changed");
-        }
+        // repo.json limits the iOS versions; Cyanide does not run it on others.
 
-        app = ui(r_class("UIApplication"), "sharedApplication");
+        app = ui(cls("UIApplication"), "sharedApplication");
         var scenes = sceneList();
-        var windows = findWindows(scenes);
         var curtains = [];
+        var windows = findWindows(scenes);
         var controllers = findControllers(windows, scenes, controllerClass, curtains);
         if (!controllers.length) {
-            throw new Error("the Dynamic Island is not running. On an iPhone with a notch, turn on " +
-                            "Dynamic Island under MobileGestalt first, then respring and apply again");
+            throw new Error("the Dynamic Island is not running; nothing changed");
         }
 
-        if (opt.useDefault) say("using Default Settings, all other options are ignored");
-        else if (opt.iLook) say("using the \"i\" look, all other options are ignored");
-
         var problems = [];
-        var alpha = wantedAlpha();
-        var moved = 0;
+        var y = wantedOffset(), still = stillAlpha(), alpha = movingAlpha();
+        if (!applyTint(still)) problems.push("opacity not changed");
+        var moved = 0, pills = 0, homes = [];
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
+            homes.push(layer);
             if (!isPtr(layer)) return;
-            var width = opt.useDefault || (opt.scalePos && !opt.customPos) ? screenWidthFrom(layer) : 1;
-            if (!width) { problems.push("could not read the screen width, position not changed"); return; }
-            var offset = wantedOffset(width);
-            if (applyOffset(layer, offset)) {
-                moved++;
-                say("position: x " + offset.x.toFixed(1) + ", y " + offset.y.toFixed(1) + " (" + offset.why + ")");
-            } else {
-                problems.push("the new position did not stick");
-            }
-            if (applyAlpha(controller, controllerClass, alpha)) say("background alpha: " + alpha.toFixed(2));
-            else problems.push("background view not found, alpha not changed");
+            applyOffset(layer, y);
+            moved++;
+            if (!applyAlpha(controller, controllerClass, "containerBackgroundParent", alpha)) problems.push("background not found");
+            pills += applyPills(controller, controllerClass, ISLAND_PILLS);
         });
         if (!moved && !problems.length) problems.push("the island's view is not loaded yet, apply again");
 
-        var black = applyHide(controllers, curtains, controllerClass);
-        if (opt.hide && !black) problems.push("no black views found, nothing hidden");
-        if (opt.hide && !curtains.length) problems.push("the curtain was not found");
-        if (typeof debugReport !== "undefined" && on(debugReport)) copyReport(windows);
+        var curtainClass = cls("SBSystemApertureCurtainViewController");
+        curtains.forEach(function (curtain) {
+            applyAlpha(curtain, curtainClass, "highLevelBackgroundParent", alpha);
+            pills += applyPills(curtain, curtainClass, CURTAIN_PILLS);
+            var host = ui(ui(curtain, "viewIfLoaded"), "layer");
+            if (isPtr(host)) setOwnPill(host);
+        });
+        if (!curtains.length) problems.push("the curtain was not found");
+        controllers.forEach(function (controller, i) { applyContainers(controller, controllerClass, homes[i], still); });
+        if (!isPtr(homes[0])) say("search not set up");
+        else if (timeLeft() || !opt.enabled) applySearch(homes[0]);
+        else say("no time left for search, install again");
+        say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + still.toFixed(2) + " still, " + alpha.toFixed(2) + " moving" + ", " + pills + " pill views");
 
         if (problems.length) throw new Error(problems.join("; "));
-        say("done in " + (Date.now() - startedAt) + " ms. Respring to undo.");
+        say("done in " + (Date.now() - startedAt) + " ms");
     }
 
     // Cyanide reports a script as applied even when it throws, so the log line
