@@ -16,17 +16,16 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
 // @param: switch | smoothExit | Smooth Fade Out | true
-// @param: text | fadeTest | Fade Test (1 or 2) | 1
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "2.6.0";
+    var VERSION = "2.7.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
-    var TIME_BUDGET_MS = 13500;
+    var TIME_BUDGET_MS = 13000;
     var MAX_CONTROLLERS = 24;
 
     // CAGainMapLayers tell the display what to do around the camera cutouts. Mode
@@ -41,7 +40,8 @@
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView"];
+    // The gain map views of the containers sit inside the two "...SubBackgroundParent".
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "contentBorderView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -86,8 +86,8 @@
 
     // Main thread: everything in UIKit and Core Animation, and every call that
     // returns an object. Cyanide keeps the objects returned here alive.
-    function ui(obj, sel, a, b) {
-        return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0) : "0x0";
+    function ui(obj, sel, a, b, c) {
+        return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0, c || 0) : "0x0";
     }
 
     function has(obj, sel) { return isPtr(obj) && !!r_responds(obj, sel); }
@@ -129,6 +129,7 @@
     function number(value) {
         var text = value.toFixed(4);
         if (numbers[text]) return numbers[text];
+        if (value >= 0 && value === Math.floor(value)) return numbers[text] = ui(cls("NSNumber"), "numberWithInteger:", value);
         var dec = ui(cls("NSDecimalNumber"), "decimalNumberWithString:", str(text));
         var num = ui(dec, "valueForKey:", str("doubleValue"));
         numbers[text] = isPtr(num) ? num : dec;
@@ -157,7 +158,6 @@
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
         smooth:  typeof smoothExit === "undefined" || on(smoothExit),
-        fade:    typeof fadeTest === "undefined" ? 1 : parseInt(fadeTest, 10) || 1,
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
@@ -165,7 +165,7 @@
     function wantedOffset() { return !opt.enabled ? 0 : opt.away ? AWAY : opt.onTop ? 0 : BELOW; }
     // Two opacities: while the island is still, and while it moves or changes size.
     function stillAlpha() { return !opt.enabled || opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
-    function movingAlpha() { return !opt.enabled ? 1 : opt.away || (opt.smooth && opt.fade === 2) ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
+    function movingAlpha() { return !opt.enabled ? 1 : opt.away ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
 
     // ------------------------------------------------- finding the live island
 
@@ -314,31 +314,60 @@
         return true;
     }
 
+    // When an activity leaves, iOS fades in a black picture over the cameras to
+    // hide them, keeps it for a second and then drops it at once. Every activity
+    // has an image view of its own for it, but UIKit shares the picture. So its
+    // content is swapped for an empty one, and Apple's is kept to put it back.
+    function applyShadowPicture(home, containers, containerClass) {
+        var name = str("elementContentTransitionShadow");
+        var pictures = [], views = [];
+        // The activity on the screen now has the picture for certain.
+        containers.forEach(function (container) {
+            var content = readVariable(container, containerClass, "rotatingContentView");
+            each(ui(content, "subviews"), 3, function (element) {
+                each(ui(element, "subviews"), 6, function (view) {
+                    if (views.length || !isKind(view, cls("UIImageView"))) return;
+                    var picture = ui(view, "image"), asset = uiIfHas(picture, "imageAsset");
+                    if (!has(asset, "assetName") || !toBool(call(ui(asset, "assetName"), "isEqualToString:", name))) return;
+                    addOnce(pictures, picture);
+                    addOnce(views, view);
+                });
+            });
+        });
+        // Nothing runs now: ask UIKit for the picture that it will share later.
+        if (!pictures.length) {
+            var bundle = ui(cls("NSBundle"), "bundleForClass:", cls("SAUIElementView"));
+            addOnce(pictures, ui(cls("UIImage"), "imageNamed:inBundle:withConfiguration:", name, bundle, 0));
+        }
+        if (!pictures.length) { say("no shadow picture"); return; }
+
+        var key = str("minelandPicture"), empty = opt.enabled && opt.smooth;
+        var apple = ui(home, "valueForKey:", key);
+        if (!isPtr(apple) && empty) {
+            apple = ui(pictures[0], "valueForKey:", str("content"));
+            ui(home, "setValue:forKey:", apple, key);
+        }
+        if (isPtr(apple)) {
+            var content = empty ? ui(ui(cls("UIImage"), "new"), "valueForKey:", str("content")) : apple;
+            if (!isPtr(content)) { say("no empty picture"); return; }
+            pictures.forEach(function (picture) { ui(picture, "setValue:forKey:", content, str("content")); });
+        }
+        views.forEach(function (view) { setHidden(ui(view, "layer"), empty); });
+        say("shadow picture " + (empty ? "emptied" : "as Apple made it") + ", " + pictures.length + " found, " + views.length + " on the screen");
+    }
+
     // The black outline, and the black shapes that iOS shows for a moment when
     // the island empties and while Siri is open. The setting covers islands that
     // iOS creates later.
     function applyContainers(controller, controllerClass) {
         var settings = readVariable(controller, controllerClass, "settings");
         if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
-        // When an activity leaves, iOS grows a black shadow over the cameras to
-        // hide them, keeps it for a second and then drops it at once.
-        var noShadow = opt.enabled && opt.smooth;
-        if (has(settings, "setSensorShadowOpacityFactor:")) {
-            ui(settings, "setSensorShadowVisible:", noShadow ? 0 : 1);
-            // Apple's own strength is remembered on a layer, to put it back later.
-            var home = ui(ui(controller, "viewIfLoaded"), "layer"), key = str("minelandShadow");
-            var original = ui(home, "valueForKey:", key);
-            if (!isPtr(original)) {
-                original = ui(settings, "valueForKey:", str("sensorShadowOpacityFactor"));
-                ui(home, "setValue:forKey:", original, key);
-            }
-            if (isPtr(original)) ui(settings, "setValue:forKey:", noShadow ? number(0) : original, str("sensorShadowOpacityFactor"));
-        } else say("no sensor shadow setting");
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
         if (!has(containers, "objectAtIndex:")) return;
         var containerClass = cls("SBSystemApertureContainerView");
         var list = [];
         each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
+        applyShadowPicture(ui(ui(controller, "viewIfLoaded"), "layer"), list, containerClass);
         CONTAINER_SHAPES.forEach(function (key) {
             list.forEach(function (container) {
                 if (!timeLeft()) return;
@@ -371,11 +400,7 @@
         if (!isPtr(controllerClass)) {
             throw new Error("this iOS version has no Dynamic Island code; nothing changed");
         }
-        var systemVersion = ui(ui(cls("UIDevice"), "currentDevice"), "systemVersion");
-        var major = toInt(call(systemVersion, "integerValue"));
-        if (major !== 27) {
-            throw new Error("not checked on iOS " + major + "; nothing changed");
-        }
+        // repo.json limits the iOS versions; Cyanide does not run it on others.
 
         app = ui(cls("UIApplication"), "sharedApplication");
         var scenes = sceneList();
