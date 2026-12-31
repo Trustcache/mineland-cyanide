@@ -15,14 +15,14 @@ echo "BIN $BIN"; ls -la "$BIN" || exit 1
 xcrun otool -arch arm64 -tV "$BIN" > "$W/all.s" 2>/dev/null; ls -la "$W/all.s"
 python3 - "$W/all.s" <<'P'
 import re,sys
-want=re.compile(r'^(___\d+)?[-+]\[(SBAssistantIslandStageController (_postAssistantIslandLayoutUpdate|_sceneClientSettingsDidUpdate|invalidate|setSceneController:|_dismiss|dismiss|_deactivateScene:|sceneController)|SBAssistantIslandStageCoordinator (_removeSceneController:|_newSceneControllerForWindowScene\S*|initWithScene\S*|sceneDidInvalidate:withContext:|_invalidateSceneControllersForWindowScene:|_fetchStageControllerForWindowScene:states?:|canBeginInteractive\S*|_tearDownAllStageControllers|_reduceMotionStatusDidChange:|stageControllerActiveStateDidChange:)|SBUISceneController \S*|SBBannerManager _assistantIslandFrameDidChange:|SBSystemUISceneController _?(removeSceneController|initWith|invalidate)\S*|\S+ _removeSceneController:)\]')
+want=re.compile(r'^(___\d+)?[-+]\[(SB(Lock|Volume|Combination)HardwareButton \S*|SBClickGestureRecognizer \S*|SBPressGestureRecognizer (init\S*|setAllowed\S*)|SBLockHardwareButtonActions perform\S*|SBCombinationHardwareButtonActions perform\S*|SBHardwareButtonService (consume\S*|hasConsumers\S*)|SBHardwareButtonGestureParametersProvider\S* \S*|SpringBoard (_toggleSearch|takeScreenshot|_simulate\S*|\S*[hH]ardwareButton))\]')
 on=False; cur=''
 for l in open(sys.argv[1],errors='replace'):
     if l and not l[0].isdigit() and not l[0].isspace():
         name=l.strip().rstrip(':')
-        if 'ssistantIsland' in name and name[0] in '-+' and 'Stage' not in name.split()[0]: print('NAME '+name)
+        if re.search('HardwareButton|ClickGesture|SBSystemGestureManager',name) and name[0] in '-+': print('NAME '+name)
         on=bool(want.match(name)); cur=name
         if on: print('FUNC '+name)
     elif on: print('DIS '+l.rstrip()[17:])
-    if re.search(r'AssistantIslandLayoutDidChange|postAssistantIslandLayoutUpdate|removeSceneController|updateResidentInactive|setAmbientModeEntered|setHostWindowAlpha|isResidentInactive|_isPrewarmDisabled',l) or '_stageCoordinator' in l or 'assistantIslandWorkspace' in l or 'AssistantIslandStageCoordinator' in l: print('USE '+cur+' | '+l.rstrip()[17:])
+    if re.search(r'SBClickGestureRecognizer|addGestureRecognizer:withType|setMaximumPressCount',l): print('USE '+cur+' | '+l.rstrip()[17:])
 P

@@ -5,9 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  search:
-    runs-on: macos-latest
-    timeout-minutes: 5
+  read:
+    runs-on: xcode-27
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: clang -fobjc-arc -framework Foundation -framework QuartzCore -framework JavaScriptCore test/mac/search.m -o /tmp/search && sw_vers && /tmp/search mineland.js
+      - run: bash test/inspect/read.sh
