@@ -16,13 +16,14 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
 // @param: switch | smoothExit | Smooth Fade Out | true
+// @param: switch | blackToClear | Black to Clear | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "2.7.1";
+    var VERSION = "2.8.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -158,6 +159,7 @@
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
         smooth:  typeof smoothExit === "undefined" || on(smoothExit),
+        clear:   typeof blackToClear === "undefined" || on(blackToClear),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
@@ -165,7 +167,7 @@
     function wantedOffset() { return !opt.enabled ? 0 : opt.away ? AWAY : opt.onTop ? 0 : BELOW; }
     // Two opacities: while the island is still, and while it moves or changes size.
     function stillAlpha() { return !opt.enabled || opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
-    function movingAlpha() { return !opt.enabled ? 1 : opt.away ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
+    function movingAlpha() { return !opt.enabled ? 1 : opt.away || opt.clear ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
 
     // ------------------------------------------------- finding the live island
 
@@ -306,7 +308,11 @@
             if (!isPtr(r_class("CIColor"))) {
                 ui(ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework")), "load");
             }
-            var mixed = ui(r_class("CIColor"), "colorWithString:", str("0 0 0 " + alpha.toFixed(3)));
+            // With Black to Clear, brightness decides the opacity: a third of it in
+            // each of red, green and blue adds up to the wanted one.
+            var third = (alpha / 3).toFixed(4);
+            var mixed = ui(r_class("CIColor"), "colorWithString:",
+                           str(opt.clear ? third + " " + third + " " + third + " 1" : "0 0 0 " + alpha.toFixed(3)));
             if (isPtr(mixed)) color = ui(cls("UIColor"), "colorWithCGColor:", ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor"));
             if (!isPtr(color)) { say("could not make the colour"); return false; }
         }
@@ -319,6 +325,9 @@
     // has an image view of its own for it, but UIKit shares the picture. So its
     // content is swapped for an empty one, and Apple's is kept to put it back.
     function applyShadowPicture(home, containers, containerClass) {
+        var key = str("minelandPicture"), empty = opt.enabled && opt.smooth && !opt.clear;
+        var apple = ui(home, "valueForKey:", key);
+        if (!empty && !isPtr(apple)) return; // never swapped
         var name = str("elementContentTransitionShadow");
         var pictures = [], views = [];
         // The activity on the screen now has the picture for certain.
@@ -341,9 +350,7 @@
         }
         if (!pictures.length) { say("no shadow picture"); return; }
 
-        var key = str("minelandPicture"), empty = opt.enabled && opt.smooth;
-        var apple = ui(home, "valueForKey:", key);
-        if (!isPtr(apple) && empty) {
+                if (!isPtr(apple) && empty) {
             apple = ui(pictures[0], "valueForKey:", str("content"));
             ui(home, "setValue:forKey:", apple, key);
         }
@@ -354,6 +361,32 @@
         }
         views.forEach(function (view) { setHidden(ui(view, "layer"), empty); });
         say("shadow picture " + (empty ? "emptied" : "as Apple made it") + ", " + pictures.length + " found, " + views.length + " on the screen");
+    }
+
+    // Turns black into clear in everything the island shows: a colour matrix that
+    // keeps the colours and makes red + green + blue the new opacity. iOS fades a
+    // black picture over an activity that leaves, so the activity now fades out.
+    // The bridge has no floats, so the 20 numbers come as base64 data.
+    var MATRIX = "AACAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAAAAAAAA=";
+    var MATRIX_TYPE = "e0NBQ29sb3JNYXRyaXg9ZmZmZmZmZmZmZmZmZmZmZmZmZmZ9AA=="; // {CAColorMatrix=ffffffffffffffffffff}
+    function dataBytes(base64) {
+        return ui(ui(ui(cls("NSData"), "alloc"), "initWithBase64EncodedString:options:", str(base64), 0), "bytes");
+    }
+    function applyBlackToClear(containers, containerClass) {
+        var filters = "0x0";
+        if (opt.enabled && opt.clear && containers.length) {
+            var bytes = dataBytes(MATRIX), type = dataBytes(MATRIX_TYPE);
+            var matrix = isPtr(bytes) && isPtr(type) ? ui(cls("NSValue"), "valueWithBytes:objCType:", bytes, type) : "0x0";
+            var filter = ui(cls("CAFilter"), "filterWithType:", str("colorMatrix"));
+            if (!isPtr(matrix) || !isPtr(filter)) { say("no colour filter"); return; }
+            ui(filter, "setValue:forKey:", matrix, str("inputColorMatrix"));
+            filters = ui(cls("NSArray"), "arrayWithObject:", filter);
+        }
+        containers.forEach(function (container) {
+            var content = readVariable(container, containerClass, "rotatingContentView");
+            if (isKind(content, cls("UIView"))) ui(ui(content, "layer"), "setFilters:", isPtr(filters) ? filters : 0);
+        });
+        say("black to clear " + (isPtr(filters) ? "on" : "off") + ", " + containers.length + " island(s)");
     }
 
     // The black outline, and the black shapes that iOS shows for a moment when
@@ -374,6 +407,7 @@
                 if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
             });
         });
+        applyBlackToClear(list, containerClass);
         if (timeLeft()) applyShadowPicture(home, list, containerClass);
         else say("no time left for Smooth Fade Out");
     }

@@ -28,6 +28,7 @@ Cyanide runs one repo tweak at a time, so installing i-shaped replaces another J
 | Island Opacity | How dark the background is while something runs and the island is still, from 0 (clear) to 1 (black). Applies to activities started after installing | 0.3 |
 | Animation Opacity | The same while the island moves or changes size | 0.3 |
 | Smooth Fade Out | Leaves out the black picture that iOS fades in over the cameras when an activity leaves, so that only its icons fade out. Use Animation Opacity 0 with it | on |
+| Black to Clear | Shows black as clear in everything inside the island. iOS fades a black picture over an activity that leaves, so the activity now fades out, and icons lose their black boxes. Dark parts of album art become see-through too, Animation Opacity is not used, and the background is slightly grey. Off: Smooth Fade Out leaves the black picture out instead | on |
 | Island on Top | On: the island stays at Apple's place, around the cutouts. Off: it goes below them. If you changed the island's size with MobileGestalt, icons can end up behind a cutout when this is on | off |
 | Disable Island Functionality | Turns the island off completely: nothing shows in it any more, including call banners and possibly the camera and microphone dot. The "i" stays | off |
 
