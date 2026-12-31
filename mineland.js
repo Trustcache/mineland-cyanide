@@ -14,8 +14,7 @@
 //
 // @param: switch | isEnabled | Enabled | true
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
-// @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
-// @param: switch | smoothExit | Smooth Fade Out | true
+// @param: switch | islandOutline | Island Outline | false
 // @param: switch | blackToClear | Black to Clear | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
@@ -23,7 +22,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "2.8.0";
+    var VERSION = "2.9.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -42,7 +41,7 @@
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
     // Without the two gain map views, the black pill comes back in Siri.
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView"];
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -157,17 +156,17 @@
     var opt = {
         enabled: typeof isEnabled === "undefined" || on(isEnabled),
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
-        moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
-        smooth:  typeof smoothExit === "undefined" || on(smoothExit),
+        outline: typeof islandOutline !== "undefined" && on(islandOutline),
         clear:   typeof blackToClear === "undefined" || on(blackToClear),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
 
     function wantedOffset() { return !opt.enabled ? 0 : opt.away ? AWAY : opt.onTop ? 0 : BELOW; }
-    // Two opacities: while the island is still, and while it moves or changes size.
     function stillAlpha() { return !opt.enabled || opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
-    function movingAlpha() { return !opt.enabled ? 1 : opt.away || opt.clear ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
+    // iOS's own background only shows while the island moves, and is cut off at the
+    // end. The tint of applyTint replaces it.
+    function movingAlpha() { return opt.enabled ? 0 : 1; }
 
     // ------------------------------------------------- finding the live island
 
@@ -300,20 +299,23 @@
     // hidden, and the view that iOS makes for each running activity gets a colour
     // instead. The appearance proxy gives it to every such view made from now on.
     // The bridge cannot pass a CGFloat, but CIColor reads its values from text.
+    function makeColor(text) {
+        if (!isPtr(r_class("CIColor"))) {
+            ui(ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework")), "load");
+        }
+        var mixed = ui(r_class("CIColor"), "colorWithString:", str(text));
+        return isPtr(mixed) ? ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor") : "0x0";
+    }
     function applyTint(alpha) {
         var proxy = uiIfHas(cls("SAUIElementView"), "appearance");
         if (!isPtr(proxy)) { say("no view to tint"); return false; }
         var color = "0x0";
         if (alpha) {
-            if (!isPtr(r_class("CIColor"))) {
-                ui(ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework")), "load");
-            }
             // With Black to Clear, brightness decides the opacity: a third of it in
             // each of red, green and blue adds up to the wanted one.
             var third = (alpha / 3).toFixed(4);
-            var mixed = ui(r_class("CIColor"), "colorWithString:",
-                           str(opt.clear ? third + " " + third + " " + third + " 1" : "0 0 0 " + alpha.toFixed(3)));
-            if (isPtr(mixed)) color = ui(cls("UIColor"), "colorWithCGColor:", ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor"));
+            color = ui(cls("UIColor"), "colorWithCGColor:",
+                       makeColor(opt.clear ? third + " " + third + " " + third + " 1" : "0 0 0 " + alpha.toFixed(3)));
             if (!isPtr(color)) { say("could not make the colour"); return false; }
         }
         ui(proxy, "setBackgroundColor:", isPtr(color) ? color : 0);
@@ -325,7 +327,7 @@
     // has an image view of its own for it, but UIKit shares the picture. So its
     // content is swapped for an empty one, and Apple's is kept to put it back.
     function applyShadowPicture(home, containers, containerClass) {
-        var key = str("minelandPicture"), empty = opt.enabled && opt.smooth && !opt.clear;
+        var key = str("minelandPicture"), empty = opt.enabled && !opt.clear;
         var apple = ui(home, "valueForKey:", key);
         if (!empty && !isPtr(apple)) return; // never swapped
         var name = str("elementContentTransitionShadow");
@@ -349,8 +351,7 @@
             addOnce(pictures, ui(cls("UIImage"), "imageNamed:inBundle:withConfiguration:", name, bundle, 0));
         }
         if (!pictures.length) { say("no shadow picture"); return; }
-
-                if (!isPtr(apple) && empty) {
+        if (!isPtr(apple) && empty) {
             apple = ui(pictures[0], "valueForKey:", str("content"));
             ui(home, "setValue:forKey:", apple, key);
         }
@@ -392,9 +393,36 @@
     // The black outline, and the black shapes that iOS shows for a moment when
     // the island empties and while Siri is open. The setting covers islands that
     // iOS creates later.
+    // iOS's border view follows the island's shape and goes away with it. It is
+    // black and thick, to look like part of the hardware; here it becomes a thin
+    // light line.
+    var OUTLINE = "1 1 1 0.3", OUTLINE_WIDTH = 1;
+    function applyOutline(settings, containers, containerClass, home) {
+        var show = opt.enabled && opt.outline && !opt.away;
+        if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", !opt.enabled || show ? 1 : 0);
+        var key = str("minelandBorderWidth"), field = str("contentBorderWidth");
+        var width = ui(home, "valueForKey:", key);
+        if (!isPtr(width) && show) {
+            width = ui(settings, "valueForKey:", field);
+            ui(home, "setValue:forKey:", width, key);
+        }
+        var changed = isPtr(width);
+        if (changed) ui(settings, "setValue:forKey:", show ? number(OUTLINE_WIDTH) : width, field);
+        var color = !changed ? "0x0" : show ? makeColor(OUTLINE) : ui(ui(cls("UIColor"), "blackColor"), "CGColor");
+        containers.forEach(function (container) {
+            var border = readVariable(container, containerClass, "contentBorderView");
+            if (!isKind(border, cls("UIView"))) return;
+            var layer = ui(border, "layer");
+            setHidden(layer, opt.enabled && !show);
+            if (!isPtr(color)) return;
+            ui(border, "setValue:forKey:", show ? number(OUTLINE_WIDTH) : width, str("borderWidth"));
+            ui(layer, "setBorderColor:", color);
+        });
+        if (show) say("outline on");
+    }
+
     function applyContainers(controller, controllerClass, home) {
         var settings = readVariable(controller, controllerClass, "settings");
-        if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
         if (!has(containers, "objectAtIndex:")) return;
         var containerClass = cls("SBSystemApertureContainerView");
@@ -408,8 +436,10 @@
             });
         });
         applyBlackToClear(list, containerClass);
+        if (!timeLeft() && opt.outline) { say("no time left for the outline"); opt.outline = false; }
+        applyOutline(settings, list, containerClass, home);
         if (timeLeft()) applyShadowPicture(home, list, containerClass);
-        else say("no time left for Smooth Fade Out");
+        else say("no time left for the shadow picture");
     }
 
     // Siri covers the windows of the island, and the display could then fill its
