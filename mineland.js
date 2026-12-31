@@ -16,13 +16,14 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
 // @param: switch | smoothExit | Smooth Fade Out | true
+// @param: text | fadeTest | Fade Test (1 or 2) | 1
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "2.5.0";
+    var VERSION = "2.6.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13500;
@@ -40,7 +41,7 @@
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView", "shadowView"];
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -156,6 +157,7 @@
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
         smooth:  typeof smoothExit === "undefined" || on(smoothExit),
+        fade:    typeof fadeTest === "undefined" ? 1 : parseInt(fadeTest, 10) || 1,
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
@@ -163,7 +165,7 @@
     function wantedOffset() { return !opt.enabled ? 0 : opt.away ? AWAY : opt.onTop ? 0 : BELOW; }
     // Two opacities: while the island is still, and while it moves or changes size.
     function stillAlpha() { return !opt.enabled || opt.away ? 0 : parseNumber(opt.opacity, 0.3, 0, 1, "Island Opacity"); }
-    function movingAlpha() { return !opt.enabled ? 1 : opt.away ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
+    function movingAlpha() { return !opt.enabled ? 1 : opt.away || (opt.smooth && opt.fade === 2) ? 0 : parseNumber(opt.moving, 0.3, 0, 1, "Animation Opacity"); }
 
     // ------------------------------------------------- finding the live island
 
@@ -321,8 +323,17 @@
         // When an activity leaves, iOS grows a black shadow over the cameras to
         // hide them, keeps it for a second and then drops it at once.
         var noShadow = opt.enabled && opt.smooth;
-        if (has(settings, "setSensorShadowVisible:")) ui(settings, "setSensorShadowVisible:", noShadow ? 0 : 1);
-        else say("no sensor shadow setting");
+        if (has(settings, "setSensorShadowOpacityFactor:")) {
+            ui(settings, "setSensorShadowVisible:", noShadow ? 0 : 1);
+            // Apple's own strength is remembered on a layer, to put it back later.
+            var home = ui(ui(controller, "viewIfLoaded"), "layer"), key = str("minelandShadow");
+            var original = ui(home, "valueForKey:", key);
+            if (!isPtr(original)) {
+                original = ui(settings, "valueForKey:", str("sensorShadowOpacityFactor"));
+                ui(home, "setValue:forKey:", original, key);
+            }
+            if (isPtr(original)) ui(settings, "setValue:forKey:", noShadow ? number(0) : original, str("sensorShadowOpacityFactor"));
+        } else say("no sensor shadow setting");
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
         if (!has(containers, "objectAtIndex:")) return;
         var containerClass = cls("SBSystemApertureContainerView");
@@ -332,7 +343,7 @@
             list.forEach(function (container) {
                 if (!timeLeft()) return;
                 var shape = readVariable(container, containerClass, key);
-                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), key === "shadowView" ? noShadow : opt.enabled);
+                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
             });
         });
     }
