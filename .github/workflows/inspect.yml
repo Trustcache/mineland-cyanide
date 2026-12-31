@@ -5,13 +5,9 @@ on:
 permissions:
   contents: read
 jobs:
-  look:
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [gap, bar]
+  read:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - run: bash test/inspect/run.sh ${{ matrix.part }}
+      - run: bash test/inspect/read.sh
