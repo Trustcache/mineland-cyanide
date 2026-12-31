@@ -5,12 +5,12 @@
   {
    "id": "trustcache.hapticboost",
    "name": "Haptic Boost",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "author": "Trustcache",
    "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different.",
    "section": "System",
-   "file": "packages/trustcache.hapticboost-0.1.0.json",
-   "sha256": "96435e99bba47ea36cc5c8937d1f8310c5e54f1052b33bd32841f07b1c9c2dff",
+   "file": "packages/trustcache.hapticboost-0.2.0.json",
+   "sha256": "3721687768caa86ff28549709325941b3d5e1951f7b69411290aa3983a258b48",
    "icon": "icons/trustcache.hapticboost.png"
   }
  ],

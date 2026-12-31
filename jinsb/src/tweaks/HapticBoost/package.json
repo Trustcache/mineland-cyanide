@@ -1,16 +1,17 @@
 {
   "id": "trustcache.hapticboost",
   "name": "Haptic Boost",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Trustcache",
   "section": "System",
   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different.",
   "prefs": [
-    { "key": "light", "title": "Light (%)", "kind": "slider", "default": 55, "min": 10, "max": 80, "step": 5 },
-    { "key": "medium", "title": "Medium (%)", "kind": "slider", "default": 85, "min": 30, "max": 100, "step": 5 },
+    { "key": "light", "title": "Light (%)", "kind": "slider", "default": 55, "min": 0, "max": 80, "step": 5 },
+    { "key": "medium", "title": "Medium (%)", "kind": "slider", "default": 85, "min": 0, "max": 100, "step": 5 },
+    { "key": "heavy", "title": "Heavy (%)", "kind": "slider", "default": 100, "min": 0, "max": 100, "step": 5 },
     { "key": "double", "title": "Heavy: Two Pulses", "kind": "switch", "default": true },
     { "key": "tick", "title": "Scroll Ticks (%)", "kind": "slider", "default": 35, "min": 0, "max": 60, "step": 5 },
-    { "kind": "note", "title": "Light always stays weaker than medium. Ticks at 0 stay as Apple made them." },
+    { "kind": "note", "title": "0 is silent. Light always stays weaker than medium." },
     { "key": "sample", "title": "Play a Sample After Changes", "kind": "switch", "default": true },
     { "key": "details", "title": "Extra Log", "kind": "switch", "default": false },
     { "kind": "note", "title": "The sample is light, medium, heavy." }

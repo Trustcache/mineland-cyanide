@@ -2,9 +2,12 @@
 //
 // Makes the haptics of SpringBoard easier to feel, for a phone with a weaker motor, without making them all the same.
 // Every kind keeps a place of its own: tick < light < medium < heavy, and heavy also gets a second pulse. Nothing goes
-// above the strength iOS allows.
+// above the strength iOS allows. A slider at 0 makes that kind silent.
+//
+// Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.
+// All of them play through one method of UIFeedbackGenerator, which is hooked here as well.
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const SECOND = 0.07;                         // seconds from a heavy tap to its second pulse
 const LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid
 const KIND = ["light", "medium", "heavy", "light", "medium"];
@@ -12,10 +15,11 @@ const KIND = ["light", "medium", "heavy", "light", "medium"];
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const percent = key => Math.min(100, Math.max(0, Number(pref(key)) || 0)) / 100;
 
-// The strengths of the kinds. A weaker kind always stays at least a fifth below the next one, whatever the sliders say.
+// The strengths of the kinds. A weaker kind stays at least a fifth below the next one, whatever the sliders say.
 function strengths() {
-  const medium = Math.max(0.3, percent("medium")), light = Math.min(percent("light"), medium * 0.8);
-  return { heavy: 1, medium, light, tick: Math.min(percent("tick"), light * 0.8) };
+  const medium = percent("medium"), below = (key, next) => next > 0 ? Math.min(percent(key), next * 0.8) : percent(key);
+  const light = below("light", medium), tick = below("tick", light);
+  return { heavy: percent("heavy"), medium, light, tick };
 }
 
 let taps = null;                             // our own generators: { soft, strong }
@@ -28,14 +32,16 @@ function tap(generator, intensity) {
 function play(kind, intensity) {
   if (!taps) return false;
   const amount = strengths()[kind] * (0.5 + 0.5 * Math.min(1, Math.max(0, intensity)));
-  if (!(amount > 0)) return false;
-  tap(kind === "heavy" || kind === "medium" ? taps.strong : taps.soft, amount);
-  if (kind === "heavy" && pref("double")) after(SECOND, () => tap(taps.strong, amount));
+  if (!(amount > 0)) return true;             // silent
+  const generator = kind === "heavy" || kind === "medium" ? taps.strong : taps.soft;
+  tap(generator, amount);
+  if (kind === "heavy" && pref("double")) after(SECOND, () => tap(generator, amount));
   return true;
 }
 
 // ---- which kind a generator is ----
-// iOS has no public way to ask. A generator is looked at once, after its first tap, so that no tap has to wait.
+// The description of an impact generator names its style. If it does not, the generator is looked at once, after its
+// first tap, so that no tap has to wait.
 const known = new Map();                     // description with the address -> kind
 let puzzled = false;
 function learn(generator, name) {
@@ -52,18 +58,24 @@ function learn(generator, name) {
 function kindOf(generator) {
   const name = String(generator);
   if (known.has(name)) return known.get(name);
+  const style = /style\W+(light|medium|heavy|strong)/i.exec(name), kind = style && style[1].toLowerCase();
+  if (kind) return kind === "strong" ? "heavy" : kind;
   known.set(name, "medium");
   after(0.05, () => learn(generator, name));
   return "medium";
 }
 
 // ---- hooks ----
-let on = true, seen = 0; const refused = [], placed = [];
-function listen(name, sel, fn) { (hook(name, sel, fn) ? placed : refused).push(name + " " + sel); }
-// iOS's own tap plays when ours cannot.
+let on = true; const refused = [], placed = [], seen = new Map();
+function listen(name, sel, fn) { const ok = hook(name, sel, fn); (ok ? placed : refused).push(name + " " + sel); return ok; }
+function note(line) {                         // each different line at most three times
+  const times = seen.get(line) || 0; if (times < 3 && seen.size < 60) { seen.set(line, times + 1); log(line); }
+}
+// iOS's own tap plays when ours cannot. What it does inside goes through the hooks untouched.
+function untouched(orig, args = []) { const was = ours; ours = true; try { orig(...args); } finally { ours = was; } }
 function boosted(kind, intensity, orig) {
-  if (seen < 5) { seen++; log("tap:", kind, intensity.toFixed(2)); }
-  if (!play(kind, intensity)) orig();
+  note("tap: " + kind);
+  if (!play(kind, intensity)) untouched(orig);
 }
 const free = () => ours || !on;
 const IMPACT = "UIImpactFeedbackGenerator";
@@ -73,6 +85,23 @@ listen(IMPACT, "impactOccurredAtLocation:", (self, orig) => { if (free()) orig()
 listen(IMPACT, "impactOccurredWithIntensity:atLocation:", (self, orig, i) => { if (free()) orig(); else boosted(kindOf(self), i, orig); });
 for (const sel of ["selectionChanged", "selectionChangedAtLocation:"])
   listen("UISelectionFeedbackGenerator", sel, (self, orig) => { if (free()) orig(); else boosted("tick", 1, orig); });
+
+// The private ones. Success, warning and error are little melodies and stay as they are.
+let letGo = false;                           // a held icon: the finger goes up again
+listen("_UIClickFeedbackGenerator", "pressedUpAtLocation:", (self, orig) => { letGo = true; try { orig(); } finally { letGo = false; } });
+const PRIVATE = [
+  [/Notification/, null], [/Click|Button/, () => letGo ? "light" : "heavy"], [/Selection|Slider|Snapping|Modulation/, () => "tick"],
+  [/Keyboard|Edge/, () => "light"], [/Impact/, self => kindOf(self)], [/./, () => "medium"],
+];
+function any(self, orig, feedback) {
+  if (free() || !feedback) return orig();
+  const name = (/[A-Za-z_]\w*/.exec(String(self)) || ["?"])[0], kind = PRIVATE.find(([pattern]) => pattern.test(name))[1];
+  note(name + (kind ? "" : ": left as it is"));
+  if (kind) boosted(kind(self), 1, orig); else orig();
+}
+// The name of the method on iOS 26.1, and what it was called before. One of them is enough.
+const PLAY = ["_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:", "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"];
+const central = PLAY.filter(sel => listen("UIFeedbackGenerator", sel, any)).length;
 
 // ---- settings ----
 let round = 0;
@@ -88,7 +117,7 @@ after(1, () => {
   const make = style => cls(IMPACT).alloc().initWithStyle_(style);
   taps = { soft: make(MEDIUM), strong: make(HEAVY) };
   log("Haptic Boost", VERSION, "ready on", device.model, device.system + ",", placed.length, "hooks" + (refused.length ? ", not on this iOS: " + refused.join(", ") : ""));
-  if (pref("details")) for (const name of ["UIFeedbackGenerator", IMPACT, "UINotificationFeedbackGenerator", "_UIFeedback", "_UIFeedbackEngine"]) {
+  if (pref("details") || !central) for (const name of ["UIFeedbackGenerator", "_UIFeedback", "_UIFeedbackEngine"]) {
     const c = cls(name); log(name + ":", has(c, "_shortMethodDescription") ? String(c.call("_shortMethodDescription")).slice(0, 6000) : "not found");
   }
   sample();

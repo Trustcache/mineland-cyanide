@@ -5,6 +5,7 @@ const root = path.join(__dirname, ".."), entry = JSON.parse(fs.readFileSync(path
 const file = fs.readFileSync(path.join(root, entry.file)); assert.equal(crypto.createHash("sha256").update(file).digest("hex"), entry.sha256);
 const pkg = JSON.parse(file);
 assert(pkg.script.includes(`VERSION = "${pkg.version}"`));
+const PLAY = "_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:";
 function world(prefs = {}, gone = [], how = "ivar") {
     let t = 0, n = 0; const timers = [], felt = [], hooks = {}, logs = []; let change, flip;
     const values = { ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...prefs };
@@ -23,6 +24,7 @@ function world(prefs = {}, gone = [], how = "ivar") {
     const take = f => { felt.length = 0; f(); wait(0.5); return felt.map(x => x.slice(1)); };
     const w = { wait, take, felt, logs, values, generator, change: () => change(), flip: v => flip(v), hooks,
         teach: style => { const g = generator(style); take(() => g.call(S)); return i => take(() => i === undefined ? g.call(S) : g.call(I, i)); },
+        hidden: (name, up, sel = PLAY) => take(() => { const self = { toString: () => `<${name}: 0x1>` }, go = () => hooks["UIFeedbackGenerator " + sel](self, () => felt.push([t, "apple", 1]), {}, 0, null, true, [0, 0]); up ? hooks["_UIClickFeedbackGenerator pressedUpAtLocation:"](self, go, [0, 0]) : go(); }),
         tick: () => take(() => hooks["UISelectionFeedbackGenerator selectionChanged"]({}, () => felt.push([t, "apple", 1]))) };
     return w;
 }
@@ -31,14 +33,19 @@ const start = (...a) => { const w = world(...a); wait3(w); return w; }, wait3 = 
 let w = world(); w.wait(3); assert.deepEqual(w.felt.map(x => x.slice(1)), [[1, 0.55], [2, 0.85], [2, 1], [2, 1]]);
 // every kind stays apart, for every position of the sliders
 w = start(); assert.deepEqual([w.teach(0)(), w.teach(1)(), w.teach(2)(), w.teach(3)(), w.teach(4)(), w.tick()], [[[1, 0.55]], [[2, 0.85]], [[2, 1], [2, 1]], [[1, 0.55]], [[2, 0.85]], [[1, 0.35]]]);
-for (let light = 10; light <= 80; light += 5) for (let medium = 30; medium <= 100; medium += 5) for (const tick of [5, 35, 60]) { w = start({ light, medium, tick, double: true }); const s = [w.tick(), w.teach(0)(), w.teach(1)()].map(x => x[0][1]); assert(s[0] < s[1] * 0.81 && s[1] < s[2] * 0.81, [light, medium, tick, s].join()); assert.equal(w.teach(2)().length, 2); }
+for (let light = 10; light <= 80; light += 5) for (let medium = 10; medium <= 100; medium += 5) for (const tick of [5, 35, 60]) { w = start({ light, medium, tick, double: true }); const s = [w.tick(), w.teach(0)(), w.teach(1)()].map(x => x[0][1]); assert(s[0] < s[1] * 0.81 && s[1] < s[2] * 0.81, [light, medium, tick, s].join()); assert.equal(w.teach(2)().length, 2); }
 // gentler requests stay gentler, nothing is above 1
 w = start(); const heavy = w.teach(2); assert.deepEqual([heavy(0)[0], heavy(0.5)[0], heavy(9)[0]], [[2, 0.5], [2, 0.75], [2, 1]]);
-assert.deepEqual(start({ tick: 0 }).tick(), [["apple", 1]]); assert.equal(start({ double: false }).teach(2)().length, 1);
+w = start({ tick: 0, light: 0, medium: 0, heavy: 0 }); assert.deepEqual([w.tick(), w.teach(0)(), w.teach(1)(), w.teach(2)(), w.hidden("_UIClickFeedbackGenerator")], [[], [], [], [], []]); assert.deepEqual(start({ medium: 0 }).teach(0)(), [[1, 0.55]]); assert.equal(start({ double: false }).teach(2)().length, 1);
 // off, unknown generators, missing methods
 w = start(); w.flip(false); assert.deepEqual(w.teach(0)(), [[0, 1]]); assert.deepEqual(w.tick(), [["apple", 1]]); w.flip(true);
 w = start({}, [], "odd"); assert.deepEqual(w.teach(0)(), [[2, 0.85]]); assert(w.logs.some(l => /please send this/.test(l)));
 assert.match(start({}, ["impactOccurredAtLocation:"]).logs[0], /not on this iOS: .*AtLocation/);
 // moving a slider plays one sample, of the last position
 w = start({ double: false }); w.change(); w.wait(0.1); w.change(); w.wait(3); assert.equal(w.felt.length, 3);
+// iOS's private generators
+w = start(); assert.deepEqual(["_UIClickFeedbackGenerator", "_UIStatesFeedbackGenerator", "UISelectionFeedbackGenerator", "_UIEdgeFeedbackGenerator", "UINotificationFeedbackGenerator"].map(n => w.hidden(n)), [[[2, 1], [2, 1]], [[2, 0.85]], [[1, 0.35]], [[1, 0.55]], [["apple", 1]]]);
+assert.deepEqual(w.hidden("_UIClickFeedbackGenerator", true), [[1, 0.55]]); assert.deepEqual(w.hidden("UIImpactFeedbackGenerator: 0x2; style = Light"), [[1, 0.55]]); assert.equal(w.logs.filter(l => l.includes("not on this iOS")).length, 0);
+w.flip(false); assert.deepEqual(w.hidden("_UIClickFeedbackGenerator"), [["apple", 1]]);
+w = start({}, [PLAY, "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"]); assert(w.logs.some(l => /^UIFeedbackGenerator:/.test(l)));
 console.log("haptic boost: all passed");
