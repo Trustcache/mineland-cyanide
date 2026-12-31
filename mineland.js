@@ -22,7 +22,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.1.0";
+    var VERSION = "3.2.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -235,7 +235,6 @@
     // The offset is stored on the layer as an absolute value, so applying twice
     // never adds up, and a layout pass that resets the frame does not lose it.
     function applyOffset(layer, y) {
-        ui(layer, "setValue:forKeyPath:", number(1), str("sublayerTransform.scale")); // 3.0.0 changed it
         ui(layer, "setValue:forKeyPath:", number(y), str("sublayerTransform.translation.y"));
     }
 
@@ -282,10 +281,11 @@
     }
 
     // Our own layer. It is remembered on its host layer, so that the next run
-    // replaces it instead of adding another one.
+    // does not add another one.
     function setOwnPill(host) {
         var key = str("minelandPill");
         var old = ui(host, "valueForKey:", key);
+        if (opt.enabled && isPtr(old)) return;
         if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(host, "setValue:forKey:", 0, key); }
         if (!opt.enabled) return;
         var pill = ui(cls("CAGainMapLayer"), "layer");
@@ -307,20 +307,46 @@
         var mixed = ui(r_class("CIColor"), "colorWithString:", str(text));
         return isPtr(mixed) ? ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor") : "0x0";
     }
+    // Icons with a black background of their own lose it to Black to Clear, and any
+    // tint behind them as well. So the tint is behind the island's content instead,
+    // in Apple's outline view (see applyOutline), which iOS shows at 35 %. Only what
+    // is above that still goes to the activity's view.
+    var LINE_ALPHA = 0.35;
+    function behindAlpha(alpha) { return opt.clear ? Math.min(1, alpha / LINE_ALPHA) : 0; }
+    var tint = "0x0";
     function applyTint(alpha) {
         var proxy = uiIfHas(cls("SAUIElementView"), "appearance");
         if (!isPtr(proxy)) { say("no view to tint"); return false; }
-        var color = "0x0";
         if (alpha) {
-            // With Black to Clear, brightness decides the opacity: a third of it in
-            // each of red, green and blue adds up to the wanted one.
-            var third = (alpha / 3).toFixed(4);
-            color = ui(cls("UIColor"), "colorWithCGColor:",
-                       makeColor(opt.clear ? third + " " + third + " " + third + " 1" : "0 0 0 " + alpha.toFixed(3)));
-            if (!isPtr(color)) { say("could not make the colour"); return false; }
+            var text = "0 0 0 " + alpha.toFixed(3);
+            if (opt.clear && alpha > LINE_ALPHA) {
+                // With Black to Clear, brightness decides the opacity: a third of it in
+                // each of red, green and blue adds up to the wanted one.
+                var third = ((1 - (1 - alpha) / (1 - LINE_ALPHA)) / 3).toFixed(4);
+                text = third + " " + third + " " + third + " 1";
+            }
+            // Black is invisible with Black to Clear. It is for a second bubble that
+            // iOS makes later, which does not have the filter.
+            tint = ui(cls("UIColor"), "colorWithCGColor:", makeColor(text));
+            if (!isPtr(tint)) { say("could not make the colour"); return false; }
         }
-        ui(proxy, "setBackgroundColor:", isPtr(color) ? color : 0);
+        ui(proxy, "setBackgroundColor:", isPtr(tint) ? tint : 0);
         return true;
+    }
+
+    // The proxy does not reach the activities that are on the screen already.
+    function applyLiveTint(containers, containerClass) {
+        var elementClass = cls("SAUIElementView");
+        function paint(view) {
+            if (!isKind(view, elementClass)) return false;
+            ui(view, "setBackgroundColor:", isPtr(tint) ? tint : 0);
+            return true;
+        }
+        containers.forEach(function (container) {
+            each(ui(readVariable(container, containerClass, "rotatingContentView"), "subviews"), 3, function (view) {
+                if (!paint(view)) each(ui(view, "subviews"), 6, paint);
+            });
+        });
     }
 
     // When an activity leaves, iOS fades in a black picture over the cameras to
@@ -391,18 +417,16 @@
         say("black to clear " + (isPtr(filters) ? "on" : "off") + ", " + containers.length + " island(s)");
     }
 
-    // The black outline, and the black shapes that iOS shows for a moment when
-    // the island empties and while Siri is open. The setting covers islands that
-    // iOS creates later.
     // Apple's outline is a grey shape behind the island, a little bigger than it on
     // every side, so the cutouts never cover it. It follows the island's shape and
-    // goes away with it. Here its inside becomes clear and gets a border. It is in
-    // a view that has to stay hidden, so it moves into the island's own view, which
-    // has the same position and size.
-    var OUTLINE = "1 1 1 1", OUTLINE_WIDTH = 1.67; // iOS shows the view at 35 %
-    function applyOutline(containers, containerClass) {
-        var show = opt.enabled && opt.outline && !opt.away;
-        var color = "0x0", clear = "0x0";
+    // goes away with it. Here its inside becomes the island's tint and it gets a
+    // border. It is in a view that has to stay hidden, so it moves into the island's
+    // own view, which has the same position and size.
+    var OUTLINE = "1 1 1 1", OUTLINE_WIDTH = 1.67;
+    function applyOutline(containers, containerClass, alpha) {
+        var fill = behindAlpha(alpha);
+        var show = opt.enabled && !opt.away && (opt.outline || fill > 0);
+        var color = "0x0", inside = "0x0";
         containers.forEach(function (container) {
             var line = readVariable(container, containerClass, "darkBkgKeyLineView");
             if (!isKind(line, cls("UIView"))) { say("no outline view"); return; }
@@ -410,18 +434,18 @@
             if (!show && !moved) return;
             var layer = ui(line, "layer");
             if (show) {
-                if (!isPtr(clear)) {
-                    clear = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("backgroundColor"));
-                    var nothing = makeColor("0 0 0 0");
-                    ui(clear, "setFromValue:", nothing);
-                    ui(clear, "setToValue:", nothing);
-                    ui(clear, "setFillMode:", str("forwards"));
-                    ui(clear, "setRemovedOnCompletion:", 0);
-                    color = makeColor(OUTLINE);
+                if (!isPtr(inside)) {
+                    inside = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("backgroundColor"));
+                    var paint = makeColor("0 0 0 " + fill.toFixed(3));
+                    ui(inside, "setFromValue:", paint);
+                    ui(inside, "setToValue:", paint);
+                    ui(inside, "setFillMode:", str("forwards"));
+                    ui(inside, "setRemovedOnCompletion:", 0);
+                    if (opt.outline) color = makeColor(OUTLINE);
                 }
-                ui(layer, "addAnimation:forKey:", clear, str("mineland.clear"));
-                ui(layer, "setBorderColor:", color);
-                ui(layer, "setValue:forKey:", number(OUTLINE_WIDTH), str("borderWidth"));
+                ui(layer, "addAnimation:forKey:", inside, str("mineland.clear"));
+                if (opt.outline) ui(layer, "setBorderColor:", color);
+                ui(layer, "setValue:forKey:", number(opt.outline ? OUTLINE_WIDTH : 0), str("borderWidth"));
                 if (!moved) ui(container, "insertSubview:atIndex:", line, 0);
             } else {
                 var group = readVariable(container, containerClass, "subBackgroundGroupingView");
@@ -430,10 +454,13 @@
                 ui(layer, "removeAnimationForKey:", str("mineland.clear"));
             }
         });
-        if (show) say("outline on");
+        say("outline " + (show && opt.outline ? "on" : "off") + ", behind the island " + (show ? fill : 0).toFixed(2) + ", " + containers.length + " island(s)");
     }
 
-    function applyContainers(controller, controllerClass, home) {
+    // The black outline and the black shapes that iOS shows for a moment when the
+    // island empties and while Siri is open. The setting covers islands that iOS
+    // creates later.
+    function applyContainers(controller, controllerClass, home, alpha) {
         var settings = readVariable(controller, controllerClass, "settings");
         if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
@@ -441,6 +468,11 @@
         var containerClass = cls("SBSystemApertureContainerView");
         var list = [];
         each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
+        // The parts that show come first. A part that has no time left stays as it is.
+        applyOutline(list, containerClass, alpha);
+        if (timeLeft()) applyBlackToClear(list, containerClass);
+        else say("no time left for Black to Clear");
+        if (timeLeft()) applyLiveTint(list, containerClass);
         CONTAINER_SHAPES.forEach(function (key) {
             list.forEach(function (container) {
                 if (!timeLeft()) return;
@@ -448,10 +480,6 @@
                 if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
             });
         });
-        if (timeLeft()) applyBlackToClear(list, containerClass);
-        else say("no time left for Black to Clear");
-        if (!timeLeft() && opt.outline) { say("no time left for the outline"); opt.outline = false; }
-        applyOutline(list, containerClass);
         if (timeLeft()) applyShadowPicture(home, list, containerClass);
         else say("no time left for the shadow picture");
     }
@@ -519,9 +547,8 @@
             if (isPtr(host)) setOwnPill(host);
         });
         if (!curtains.length) problems.push("the curtain was not found");
-        // Siri first: what comes last is left out when the time is up.
+        controllers.forEach(function (controller, i) { applyContainers(controller, controllerClass, homes[i], still); });
         applySiri(scenes);
-        controllers.forEach(function (controller, i) { applyContainers(controller, controllerClass, homes[i]); });
         say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + still.toFixed(2) + " still, " + alpha.toFixed(2) + " moving" + ", " + pills + " pill views");
 
         if (problems.length) throw new Error(problems.join("; "));
