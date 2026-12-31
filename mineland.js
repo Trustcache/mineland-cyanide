@@ -15,13 +15,14 @@
 // @param: switch | isEnabled | Enabled | true
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
+// @param: switch | smoothExit | Smooth Fade Out | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "2.4.1";
+    var VERSION = "2.5.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13500;
@@ -39,7 +40,7 @@
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView"];
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView", "shadowView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -154,6 +155,7 @@
         enabled: typeof isEnabled === "undefined" || on(isEnabled),
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         moving:  typeof moveOpacity === "undefined" ? 0.3 : moveOpacity,
+        smooth:  typeof smoothExit === "undefined" || on(smoothExit),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
@@ -299,8 +301,9 @@
         if (!isPtr(proxy)) { say("no view to tint"); return false; }
         var color = "0x0";
         if (alpha) {
-            var bundle = ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework"));
-            if (!isPtr(r_class("CIColor"))) ui(bundle, "load");
+            if (!isPtr(r_class("CIColor"))) {
+                ui(ui(cls("NSBundle"), "bundleWithPath:", str("/System/Library/Frameworks/CoreImage.framework")), "load");
+            }
             var mixed = ui(r_class("CIColor"), "colorWithString:", str("0 0 0 " + alpha.toFixed(3)));
             if (isPtr(mixed)) color = ui(cls("UIColor"), "colorWithCGColor:", ui(ui(cls("UIColor"), "colorWithCIColor:", mixed), "CGColor"));
             if (!isPtr(color)) { say("could not make the colour"); return false; }
@@ -315,6 +318,11 @@
     function applyContainers(controller, controllerClass) {
         var settings = readVariable(controller, controllerClass, "settings");
         if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
+        // When an activity leaves, iOS grows a black shadow over the cameras to
+        // hide them, keeps it for a second and then drops it at once.
+        var noShadow = opt.enabled && opt.smooth;
+        if (has(settings, "setSensorShadowVisible:")) ui(settings, "setSensorShadowVisible:", noShadow ? 0 : 1);
+        else say("no sensor shadow setting");
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
         if (!has(containers, "objectAtIndex:")) return;
         var containerClass = cls("SBSystemApertureContainerView");
@@ -324,7 +332,7 @@
             list.forEach(function (container) {
                 if (!timeLeft()) return;
                 var shape = readVariable(container, containerClass, key);
-                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
+                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), key === "shadowView" ? noShadow : opt.enabled);
             });
         });
     }

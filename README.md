@@ -27,6 +27,7 @@ Cyanide runs one repo tweak at a time, so installing i-shaped replaces another J
 | Enabled | Off puts Apple's island back without a respring | on |
 | Island Opacity | How dark the background is while something runs and the island is still, from 0 (clear) to 1 (black). Applies to activities started after installing | 0.3 |
 | Animation Opacity | The same while the island moves or changes size | 0.3 |
+| Smooth Fade Out | Leaves out the black shape that iOS puts over the cameras when an activity ends. Use it with Animation Opacity 0 for the cleanest look | on |
 | Island on Top | On: the island stays at Apple's place, around the cutouts. Off: it goes below them. If you changed the island's size with MobileGestalt, icons can end up behind a cutout when this is on | off |
 | Disable Island Functionality | Turns the island off completely: nothing shows in it any more, including call banners and possibly the camera and microphone dot. The "i" stays | off |
 
