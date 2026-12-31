@@ -1,7 +1,8 @@
 // i-shaped for Cyanide (QuickLoader / repo tweak)
 //
 // Shows the two camera cutouts of the iPhone Air separately (the "i" look) and
-// makes the Dynamic Island see-through. Based on the jailbreak tweak "mineland"
+// makes the Dynamic Island see-through. The "i" look and this port are by
+// Trustcache. Based on the jailbreak tweak "mineland"
 // 2.1 by 34306 (Huy Nguyen) and Duy Tran Khanh:
 // https://github.com/34306/mineland (MIT, see LICENSE).
 //
@@ -15,12 +16,12 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: slider | moveOpacity | Animation Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOnTop | Island on Top | false
-// @param: switch | hideIsland | Disable Island | false
+// @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "2.4.0";
+    var VERSION = "2.4.1";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13500;

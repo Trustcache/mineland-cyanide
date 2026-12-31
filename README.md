@@ -28,7 +28,7 @@ Cyanide runs one repo tweak at a time, so installing i-shaped replaces another J
 | Island Opacity | How dark the background is while something runs and the island is still, from 0 (clear) to 1 (black). Applies to activities started after installing | 0.3 |
 | Animation Opacity | The same while the island moves or changes size | 0.3 |
 | Island on Top | On: the island stays at Apple's place, around the cutouts. Off: it goes below them. If you changed the island's size with MobileGestalt, icons can end up behind a cutout when this is on | off |
-| Disable Island | Turns the island off completely: nothing shows in it any more, including call banners and possibly the camera and microphone dot. The "i" stays | off |
+| Disable Island Functionality | Turns the island off completely: nothing shows in it any more, including call banners and possibly the camera and microphone dot. The "i" stays | off |
 
 **To change an option:** change it, tap **Remove**, then **Install**, and run the queue after each. Your options
 are kept. No respring needed. The phone can freeze for some seconds while the tweak is applied.
@@ -59,5 +59,6 @@ runs it inside the real SpringBoard of an iOS 27 simulator.
 
 ## Credits
 
-Original tweak by [34306](https://github.com/34306/mineland) (Huy Nguyen), based on code by Duy Tran
-Khanh. MIT license, see [LICENSE](LICENSE).
+By [34306](https://github.com/34306/mineland) (Huy Nguyen), Duy Tran Khanh and
+[Trustcache](https://github.com/Trustcache). mineland is by 34306 and Duy Tran Khanh; ported to Cyanide by
+Trustcache, who also made the "i" look. MIT license, see [LICENSE](LICENSE).
