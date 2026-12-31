@@ -6,14 +6,14 @@
       "id": "trustcache.mineland",
       "name": "i-shaped",
       "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with a see-through Dynamic Island below them. To change an option: change it, Remove, then Install. No respring needed. Ported by Trustcache.",
-      "version": "2.5.0",
+      "version": "2.6.0",
       "author": "34306, Duy Tran Khanh, Trustcache",
       "symbol": "platter.filled.top.iphone",
       "minIOS": "27.0",
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
       "unsupportedMessage": "i-shaped supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/9ca788091173b01df169aaab2b1e7a14f19ca53e/mineland.js"
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/38de7c2c48534af731d44a598491f585203a276b/mineland.js"
     },
     {
       "id": "trustcache.mineland-classic",
