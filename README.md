@@ -28,7 +28,6 @@ Cyanide runs one repo tweak at a time, so installing i-shaped replaces another J
 | Island Opacity | How dark the background is while something runs and the island is still, from 0 (clear) to 1 (black). With Black to Clear on, up to 0.35 is one even layer behind the icons; iOS may hide that layer on bright backgrounds | 0.3 |
 | Island Outline | Apple's own outline as a thin line just outside the island, where the cutouts do not cover it. iOS shows it on dark backgrounds | off |
 | Black to Clear | Shows black as clear in everything inside the island. iOS fades a black picture over an activity that leaves, so the activity now fades out, and icons lose their black boxes. Dark parts of album art become see-through too. Off: the background stays black and is cut off at the end | on |
-| Simple Siri Animation | Search and Siri no longer shrink back into a black island, which stayed on the screen for a moment after closing them. This is a switch of Apple's own | on |
 | Island on Top | On: the island stays at Apple's place, around the cutouts. Off: it goes below them. If you changed the island's size with MobileGestalt, icons can end up behind a cutout when this is on | off |
 | Disable Island Functionality | Turns the island off completely: nothing shows in it any more, including call banners and possibly the camera and microphone dot. The "i" stays | off |
 

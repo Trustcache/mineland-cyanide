@@ -16,14 +16,13 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOutline | Island Outline | false
 // @param: switch | blackToClear | Black to Clear | true
-// @param: switch | simpleSiri | Simple Siri Animation | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "3.3.0";
+    var VERSION = "3.4.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -76,10 +75,11 @@
         return (parseInt(hex.slice(-2), 16) || 0) !== 0;
     }
 
-    function timeLeft() { return Date.now() - startedAt < TIME_BUDGET_MS; }
+    function timeLeft(needed) { return Date.now() - startedAt < TIME_BUDGET_MS - (needed || 0); }
 
-    // Worker thread. Only for results that need nobody to keep them alive:
-    // numbers, BOOLs and array elements. Nothing retains an object returned
+    // Worker thread, much faster. Only for objects that nothing else uses yet, and
+    // for results that need nobody to keep them alive: numbers, BOOLs and array
+    // elements. Nothing retains an object returned
     // here, so SpringBoard may free it before the next call.
     function call(obj, sel, a, b) {
         return isPtr(obj) ? r_msg2(obj, sel, a || 0, b || 0) : "0x0";
@@ -87,8 +87,8 @@
 
     // Main thread: everything in UIKit and Core Animation, and every call that
     // returns an object. Cyanide keeps the objects returned here alive.
-    function ui(obj, sel, a, b, c) {
-        return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0, c || 0) : "0x0";
+    function ui(obj, sel, a, b, c, d) {
+        return isPtr(obj) ? r_msg2_main(obj, sel, a || 0, b || 0, c || 0, d || 0) : "0x0";
     }
 
     function has(obj, sel) { return isPtr(obj) && !!r_responds(obj, sel); }
@@ -159,7 +159,6 @@
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         outline: typeof islandOutline !== "undefined" && on(islandOutline),
         clear:   typeof blackToClear === "undefined" || on(blackToClear),
-        siri:    typeof simpleSiri === "undefined" || on(simpleSiri),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
@@ -248,10 +247,10 @@
     function hideAnimation() {
         if (hidden) return hidden;
         hidden = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("hidden"));
-        ui(hidden, "setFromValue:", number(1));
-        ui(hidden, "setToValue:", number(1));
-        ui(hidden, "setFillMode:", str("forwards"));
-        ui(hidden, "setRemovedOnCompletion:", 0);
+        call(hidden, "setFromValue:", number(1));
+        call(hidden, "setToValue:", number(1));
+        call(hidden, "setFillMode:", str("forwards"));
+        call(hidden, "setRemovedOnCompletion:", 0);
         return hidden;
     }
     function setHidden(layer, hide) {
@@ -409,7 +408,7 @@
             var matrix = isPtr(bytes) && isPtr(type) ? ui(cls("NSValue"), "valueWithBytes:objCType:", bytes, type) : "0x0";
             var filter = ui(cls("CAFilter"), "filterWithType:", str("colorMatrix"));
             if (!isPtr(matrix) || !isPtr(filter)) { say("no colour filter"); return; }
-            ui(filter, "setValue:forKey:", matrix, str("inputColorMatrix"));
+            call(filter, "setValue:forKey:", matrix, str("inputColorMatrix"));
             filters = ui(cls("NSArray"), "arrayWithObject:", filter);
         }
         containers.forEach(function (container) {
@@ -439,10 +438,10 @@
                 if (!isPtr(inside)) {
                     inside = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("backgroundColor"));
                     var paint = makeColor("0 0 0 " + fill.toFixed(3));
-                    ui(inside, "setFromValue:", paint);
-                    ui(inside, "setToValue:", paint);
-                    ui(inside, "setFillMode:", str("forwards"));
-                    ui(inside, "setRemovedOnCompletion:", 0);
+                    call(inside, "setFromValue:", paint);
+                    call(inside, "setToValue:", paint);
+                    call(inside, "setFillMode:", str("forwards"));
+                    call(inside, "setRemovedOnCompletion:", 0);
                     if (opt.outline) color = makeColor(OUTLINE);
                 }
                 ui(layer, "addAnimation:forKey:", inside, str("mineland.clear"));
@@ -466,7 +465,7 @@
         var settings = readVariable(controller, controllerClass, "settings");
         if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
-        if (!has(containers, "objectAtIndex:")) return;
+        if (!has(containers, "objectAtIndex:")) return function () {};
         var containerClass = cls("SBSystemApertureContainerView");
         var list = [];
         each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
@@ -474,51 +473,106 @@
         applyOutline(list, containerClass, alpha);
         if (timeLeft()) applyBlackToClear(list, containerClass);
         else say("no time left for Black to Clear");
-        if (timeLeft()) applyLiveTint(list, containerClass);
-        CONTAINER_SHAPES.forEach(function (key) {
-            list.forEach(function (container) {
-                if (!timeLeft()) return;
-                var shape = readVariable(container, containerClass, key);
-                if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
-            });
-        });
-        if (timeLeft()) applyShadowPicture(home, list, containerClass);
-        else say("no time left for the shadow picture");
-    }
-
-    // While Siri is open, iOS takes the island's windows off the screen, and the
-    // display fills its pill until they are back. So the window of the camera and
-    // microphone dot and the one of the status bar get a layer of ours as well.
-    // Nothing that iOS put there is changed.
-    var HOST_WINDOWS = ["SBRecordingIndicatorWindow", "SBStatusBarWindow"];
-    function applySiri(scenes) {
-        var hosts = ["0x0", "0x0"];
-        var classes = HOST_WINDOWS.map(cls);
-        each(scenes, 48, function (scene) {
-            if (isPtr(hosts[0]) && isPtr(hosts[1])) return;
-            each(uiIfHas(scene, "windows"), 24, function (win) {
-                classes.forEach(function (windowClass, i) {
-                    if (!isPtr(hosts[i]) && isKind(win, windowClass)) hosts[i] = ui(win, "layer");
+        // The rest comes after everything else.
+        return function () {
+            if (timeLeft()) applyLiveTint(list, containerClass);
+            CONTAINER_SHAPES.forEach(function (key) {
+                list.forEach(function (container) {
+                    if (!timeLeft()) return;
+                    var shape = readVariable(container, containerClass, key);
+                    if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
                 });
             });
-        });
-        hosts.forEach(function (host, i) {
-            if (isPtr(host)) setOwnPill(host);
-            else say("no " + HOST_WINDOWS[i]);
-        });
+            if (timeLeft()) applyShadowPicture(home, list, containerClass);
+            else say("no time left for the shadow picture");
+        };
     }
 
-    // Search and Siri grow out of the island and shrink back into it. When they are
-    // closed, iOS leaves their last picture, a black pill, on the screen for 0.7 s
-    // more, because its own island is meant to be in front of it. This is Apple's
-    // own switch for that animation. iOS tells Siri about a change at once, and
-    // later Siri windows read it as well.
-    function applySiriAnimation() {
-        var settings = uiIfHas(cls("SBAssistantIslandDomain"), "rootSettings");
-        if (!has(settings, "setSystemApertureUnifiedAnimationEnabled:")) { say("no Siri animation setting"); return; }
-        var simple = opt.enabled && opt.siri;
-        ui(settings, "setSystemApertureUnifiedAnimationEnabled:", simple ? 0 : 1);
-        say("Siri animation " + (simple ? "simple" : "as Apple made it"));
+    // When Search or Siri is closed, it shrinks back into a black island. iOS keeps
+    // that on the screen for 0.7 s more and only then makes its window invisible,
+    // because its own island is meant to be in front of it. iOS posts a notification
+    // right before that wait. From then on this chain of plain Foundation objects
+    // answers it, and does what iOS does later, with iOS's own method:
+    //     window's alpha = 1 - (Search is closed and no gesture is running)
+    // Nothing of Cyanide has to run for it. A respring or Enabled off removes it.
+    var SEARCH_NOTE = "SBAssistantIslandLayoutDidChangeNotification";
+    function pointerBytes(hex) { // little-endian, 8 bytes
+        var text = String(hex).replace(/^0x/, ""), out = [];
+        while (text.length < 16) text = "0" + text;
+        for (var i = 14; i >= 0; i -= 2) out.push(parseInt(text.substr(i, 2), 16));
+        return out;
+    }
+    function base64(bytes) {
+        var set = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", out = "";
+        for (var i = 0; i < bytes.length; i += 3) {
+            var n = bytes[i] << 16 | (bytes[i + 1] || 0) << 8 | (bytes[i + 2] || 0);
+            out += set[n >> 18 & 63] + set[n >> 12 & 63] + (i + 1 < bytes.length ? set[n >> 6 & 63] : "=") + (i + 2 < bytes.length ? set[n & 63] : "=");
+        }
+        return out;
+    }
+    function applySearch(store) {
+        var key = str("minelandSearch"), center = ui(cls("NSNotificationCenter"), "defaultCenter");
+        var old = ui(store, "valueForKey:", key);
+        if (isPtr(old)) {
+            if (opt.enabled) { say("search was set up before"); return; }
+            for (var i = 0; i < 2; i++) ui(center, "removeObserver:", ui(old, "objectAtIndex:", i));
+            ui(store, "setValue:forKey:", 0, key);
+            return;
+        }
+        if (!opt.enabled) return;
+        var stage = cls("SBAssistantIslandStageController");
+        var fits = ["isResidentInactive", "_setHostWindowAlpha:"].every(function (name) {
+            return isPtr(stage) && toBool(call(stage, "instancesRespondToSelector:", r_sel(name)));
+        });
+        if (!fits) { say("no search window code"); return; }
+
+        // Nobody else knows these objects yet, so whatever returns nothing can be sent
+        // from the worker thread, which is much faster.
+        // An object that keeps the last notification in a plain property. It starts
+        // with one about a dictionary, so that there is always something to read.
+        var last = ui(cls("CABasicAnimation"), "animation");
+        var nobody = ui(cls("NSMutableDictionary"), "dictionary");
+        call(nobody, "setObject:forKey:", number(0), str("residentInactive"));
+        call(last, "setFromValue:", ui(cls("NSNotification"), "notificationWithName:object:", str("mineland"), nobody));
+
+        var alpha = ui(cls("NSExpression"), "expressionWithFormat:argumentArray:", str("1 - fromValue.object.residentInactive"), 0);
+        var path = str("fromValue.object.hostWindowAlpha");
+        var slot = ui(cls("NSMutableData"), "dataWithLength:", 8), result = ui(slot, "mutableBytes");
+        // The arguments are read from memory: last, path, result, 2, "invoke".
+        var words = [last, path, result, "0x2", r_sel("invoke")];
+        var memory = ui(ui(cls("NSData"), "alloc"), "initWithBase64EncodedString:options:", str(base64([].concat.apply([], words.map(pointerBytes)))), 0);
+        var start = ui(memory, "bytes");
+        if (![last, alpha, path, result, start].every(isPtr)) { say("could not set up search"); return; }
+        function word(i) { // start + 8 * i, without losing digits
+            var text = String(start).replace(/^0x/, ""), low = parseInt(text.slice(-8), 16) + 8 * i;
+            var high = parseInt(text.slice(0, -8) || "0", 16) + Math.floor(low / 0x100000000);
+            return "0x" + high.toString(16) + ("0000000" + (low % 0x100000000).toString(16)).slice(-8);
+        }
+        function later(target, sel, signature, args) {
+            var invocation = ui(cls("NSInvocation"), "invocationWithMethodSignature:", signature);
+            call(invocation, "setSelector:", r_sel(sel));
+            call(invocation, "setTarget:", target);
+            args.forEach(function (i, n) { if (i !== null) call(invocation, "setArgument:atIndex:", word(i), n + 2); });
+            return invocation;
+        }
+        var LAST = 0, PATH = 1, RESULT = 2, TWO = 3, INVOKE = 4;
+        var read = later(alpha, "expressionValueWithObject:context:", ui(alpha, "methodSignatureForSelector:", r_sel("expressionValueWithObject:context:")), [LAST]);
+        // Two pointer-sized arguments and no result: fits the other four messages.
+        var plain = ui(read, "methodSignatureForSelector:", r_sel("setArgument:atIndex:"));
+        var write = later(last, "setValue:forKeyPath:", plain, [null, PATH]);
+        var steps = ui(cls("NSMutableArray"), "array");
+        [read, later(read, "getReturnValue:", plain, [RESULT]), later(write, "setArgument:atIndex:", plain, [RESULT, TWO]), write].forEach(function (step) {
+            call(steps, "addObject:", step);
+        });
+        var all = later(steps, "makeObjectsPerformSelector:", plain, [INVOKE]);
+        if (toInt(call(steps, "count")) !== 4 || !isPtr(all)) { say("could not set up search"); return; }
+        // The notification centre does not keep its observers alive, our layer does.
+        var keep = ui(cls("NSMutableArray"), "array");
+        [last, all, steps, alpha, path, slot, memory].forEach(function (object) { call(keep, "addObject:", object); });
+        ui(store, "setValue:forKey:", keep, key);
+        ui(center, "addObserver:selector:name:object:", last, r_sel("setFromValue:"), str(SEARCH_NOTE), 0);
+        ui(center, "addObserver:selector:name:object:", all, r_sel("invoke"), str(SEARCH_NOTE), 0);
+        say("search leaves at once");
     }
 
     // -------------------------------------------------------------------- run
@@ -542,7 +596,6 @@
         var problems = [];
         var y = wantedOffset(), still = stillAlpha(), alpha = movingAlpha();
         if (!applyTint(still)) problems.push("opacity not changed");
-        applySiriAnimation();
         var moved = 0, pills = 0, homes = [];
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
@@ -563,8 +616,11 @@
             if (isPtr(host)) setOwnPill(host);
         });
         if (!curtains.length) problems.push("the curtain was not found");
-        controllers.forEach(function (controller, i) { applyContainers(controller, controllerClass, homes[i], still); });
-        applySiri(scenes);
+        var rest = controllers.map(function (controller, i) { return applyContainers(controller, controllerClass, homes[i], still); });
+        if (!isPtr(homes[0])) say("search not set up");
+        else if (timeLeft(2000) || !opt.enabled) applySearch(homes[0]);
+        else say("no time left for search, install again");
+        rest.forEach(function (finish) { finish(); });
         say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + still.toFixed(2) + " still, " + alpha.toFixed(2) + " moving" + ", " + pills + " pill views");
 
         if (problems.length) throw new Error(problems.join("; "));
