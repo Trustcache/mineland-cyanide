@@ -15,7 +15,6 @@
 // @param: switch | isEnabled | Enabled | true
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOutline | Island Outline | false
-// @param: slider | islandSize | Island Size | 1.06 | 1.0-1.2
 // @param: switch | blackToClear | Black to Clear | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
@@ -23,7 +22,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.0.0";
+    var VERSION = "3.1.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -42,7 +41,7 @@
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
     // Their gain map views are inside the two "...SubBackgroundParent", see above.
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView"];
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "contentBorderView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -157,7 +156,6 @@
     var opt = {
         enabled: typeof isEnabled === "undefined" || on(isEnabled),
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
-        size:    typeof islandSize === "undefined" ? 1.06 : islandSize,
         outline: typeof islandOutline !== "undefined" && on(islandOutline),
         clear:   typeof blackToClear === "undefined" || on(blackToClear),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
@@ -236,14 +234,9 @@
 
     // The offset is stored on the layer as an absolute value, so applying twice
     // never adds up, and a layout pass that resets the frame does not lose it.
-    // The island is as tall as the cutouts, so they cover its edges. A bigger
-    // island shows them. Layers scale around the middle of the screen; the move
-    // keeps the island's own centre (PILL_CENTRE) where it is.
-    var SCREEN_CENTRE = 456, PILL_CENTRE = 38.33;
-    function wantedSize() { return !opt.enabled || opt.away ? 1 : parseNumber(opt.size, 1.06, 1, 1.2, "Island Size"); }
-    function applyOffset(layer, y, size) {
-        ui(layer, "setValue:forKeyPath:", number(size), str("sublayerTransform.scale"));
-        ui(layer, "setValue:forKeyPath:", number(y + (SCREEN_CENTRE - PILL_CENTRE) * (size - 1)), str("sublayerTransform.translation.y"));
+    function applyOffset(layer, y) {
+        ui(layer, "setValue:forKeyPath:", number(1), str("sublayerTransform.scale")); // 3.0.0 changed it
+        ui(layer, "setValue:forKeyPath:", number(y), str("sublayerTransform.translation.y"));
     }
 
     // iOS shows its black views again whenever it lays the island out, and a
@@ -401,36 +394,48 @@
     // The black outline, and the black shapes that iOS shows for a moment when
     // the island empties and while Siri is open. The setting covers islands that
     // iOS creates later.
-    // iOS's border view follows the island's shape and goes away with it. It is
-    // black and thick, to look like part of the hardware; here it becomes a thin
-    // light line.
-    var OUTLINE = "1 1 1 0.3", OUTLINE_WIDTH = 1;
-    function applyOutline(settings, containers, containerClass, home) {
+    // Apple's outline is a grey shape behind the island, a little bigger than it on
+    // every side, so the cutouts never cover it. It follows the island's shape and
+    // goes away with it. Here its inside becomes clear and gets a border. It is in
+    // a view that has to stay hidden, so it moves into the island's own view, which
+    // has the same position and size.
+    var OUTLINE = "1 1 1 1", OUTLINE_WIDTH = 1.67; // iOS shows the view at 35 %
+    function applyOutline(containers, containerClass) {
         var show = opt.enabled && opt.outline && !opt.away;
-        if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", !opt.enabled || show ? 1 : 0);
-        var key = str("minelandBorderWidth"), field = str("contentBorderWidth");
-        var width = ui(home, "valueForKey:", key);
-        if (!isPtr(width) && show) {
-            width = ui(settings, "valueForKey:", field);
-            ui(home, "setValue:forKey:", width, key);
-        }
-        var changed = isPtr(width);
-        if (changed) ui(settings, "setValue:forKey:", show ? number(OUTLINE_WIDTH) : width, field);
-        var color = !changed ? "0x0" : show ? makeColor(OUTLINE) : ui(ui(cls("UIColor"), "blackColor"), "CGColor");
+        var color = "0x0", clear = "0x0";
         containers.forEach(function (container) {
-            var border = readVariable(container, containerClass, "contentBorderView");
-            if (!isKind(border, cls("UIView"))) return;
-            var layer = ui(border, "layer");
-            setHidden(layer, opt.enabled && !show);
-            if (!isPtr(color)) return;
-            ui(border, "setValue:forKey:", show ? number(OUTLINE_WIDTH) : width, str("borderWidth"));
-            ui(layer, "setBorderColor:", color);
+            var line = readVariable(container, containerClass, "darkBkgKeyLineView");
+            if (!isKind(line, cls("UIView"))) { say("no outline view"); return; }
+            var moved = ui(line, "superview") === container;
+            if (!show && !moved) return;
+            var layer = ui(line, "layer");
+            if (show) {
+                if (!isPtr(clear)) {
+                    clear = ui(cls("CABasicAnimation"), "animationWithKeyPath:", str("backgroundColor"));
+                    var nothing = makeColor("0 0 0 0");
+                    ui(clear, "setFromValue:", nothing);
+                    ui(clear, "setToValue:", nothing);
+                    ui(clear, "setFillMode:", str("forwards"));
+                    ui(clear, "setRemovedOnCompletion:", 0);
+                    color = makeColor(OUTLINE);
+                }
+                ui(layer, "addAnimation:forKey:", clear, str("mineland.clear"));
+                ui(layer, "setBorderColor:", color);
+                ui(layer, "setValue:forKey:", number(OUTLINE_WIDTH), str("borderWidth"));
+                if (!moved) ui(container, "insertSubview:atIndex:", line, 0);
+            } else {
+                var group = readVariable(container, containerClass, "subBackgroundGroupingView");
+                if (isPtr(group)) ui(group, "insertSubview:atIndex:", line, 1);
+                ui(layer, "setValue:forKey:", number(0), str("borderWidth"));
+                ui(layer, "removeAnimationForKey:", str("mineland.clear"));
+            }
         });
         if (show) say("outline on");
     }
 
     function applyContainers(controller, controllerClass, home) {
         var settings = readVariable(controller, controllerClass, "settings");
+        if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
         if (!has(containers, "objectAtIndex:")) return;
         var containerClass = cls("SBSystemApertureContainerView");
@@ -446,7 +451,7 @@
         if (timeLeft()) applyBlackToClear(list, containerClass);
         else say("no time left for Black to Clear");
         if (!timeLeft() && opt.outline) { say("no time left for the outline"); opt.outline = false; }
-        applyOutline(settings, list, containerClass, home);
+        applyOutline(list, containerClass);
         if (timeLeft()) applyShadowPicture(home, list, containerClass);
         else say("no time left for the shadow picture");
     }
@@ -499,7 +504,7 @@
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
             homes.push(layer);
             if (!isPtr(layer)) return;
-            applyOffset(layer, y, wantedSize());
+            applyOffset(layer, y);
             moved++;
             if (!applyAlpha(controller, controllerClass, "containerBackgroundParent", alpha)) problems.push("background not found");
             pills += applyPills(controller, controllerClass, ISLAND_PILLS);
