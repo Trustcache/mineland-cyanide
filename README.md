@@ -39,24 +39,6 @@ are kept. No respring needed. The phone can freeze for some seconds while the tw
 The same source also lists **mineland Classic**, with the original tweak's own options: position, opacity and
 transparency. It does not remove the black pill while the island is idle. Install one of the two at a time.
 
-## Triggr
-
-The same source also lists **Triggr**, a port of [Triggr Lite](https://github.com/Jond-ie/jinsb-repo) for jinsb by
-Jond_ie. It gives presses of the lock button other actions. It is under the GPL-3.0, see `LICENSE-triggr`.
-
-| Option | Replaces |
-|---|---|
-| Lock 3x | The Accessibility Shortcut |
-| Lock + Volume Up | The screenshot |
-| Lock 2x | Wallet. **Apple Pay and App Store purchases cannot be confirmed with a double press while it is set** |
-
-Type one of: `None`, `Spotlight`, `Screenshot`, `Lock`, `Control Center`, `Reachability`, `Power Off`.
-Emergency SOS, a single press and holding the button stay as they are.
-
-Triggr Lite has more triggers and about 40 actions. It hooks SpringBoard, which Cyanide scripts cannot do. This port
-points iOS's own gesture recognizers at other methods of iOS, so it covers the presses that report once and the
-actions that need no arguments. The Action button does not use recognizers.
-
 ## Undo
 
 Turn **Enabled** off, then **Remove** and **Install**. After that you can remove it for good. Or just respring.
@@ -73,7 +55,7 @@ Nothing is written to disk, so a respring or restart also means you have to appl
 
 ## Tests
 
-`node test/run.js && node test/triggr.js` checks the script against a fake SpringBoard. Starting the GitHub workflow by hand also
+`node test/run.js` checks the script against a fake SpringBoard. Starting the GitHub workflow by hand also
 runs it inside the real SpringBoard of an iOS 27 simulator.
 
 ## Credits

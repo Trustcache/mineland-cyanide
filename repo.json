@@ -16,19 +16,6 @@
       "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/7b6c18fa834f89c57da52a8288a561b026609dc6/mineland.js"
     },
     {
-      "id": "trustcache.triggr",
-      "name": "Triggr",
-      "description": "Gives the lock button other actions: three presses, Lock + Volume Up, or two presses. Type one of: None, Spotlight, Screenshot, Lock, Control Center, Reachability, Power Off. Setting two presses blocks confirming Apple Pay and App Store purchases. Based on Triggr Lite by Jond_ie. Ported by Trustcache. Respring to undo.",
-      "version": "0.1.0",
-      "author": "Jond_ie, Trustcache",
-      "symbol": "button.programmable",
-      "minIOS": "27.0",
-      "maxIOS": "27.3",
-      "compatibilityNote": "iOS 27.0–27.3",
-      "unsupportedMessage": "Triggr supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/0a6513a9d89a33a00bc8acf9d1ba61328a21cd94/triggr.js"
-    },
-    {
       "id": "trustcache.mineland-classic",
       "name": "mineland Classic",
       "description": "The original mineland's options: move the island, or make it transparent. Does not remove the black pill while the island is idle. Respring to undo.",
