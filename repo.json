@@ -30,16 +30,16 @@
     },
     {
       "id": "trustcache.duobar-check",
-      "name": "DuoBar Check",
-      "description": "Changes nothing. Copies a list of your status bar's parts to the clipboard, to see whether DuoBar can work on this iPhone.",
-      "version": "0.1",
+      "name": "i-shaped Check",
+      "description": "Changes nothing. Copies a list of your status bar and of what the Dynamic Island shows right now to the clipboard. It can contain your carrier name or a song title.",
+      "version": "0.2",
       "author": "Trustcache",
       "symbol": "checklist",
       "minIOS": "27.0",
       "maxIOS": "27.3",
       "compatibilityNote": "iOS 27.0–27.3",
-      "unsupportedMessage": "DuoBar Check supports iOS 27.0 to 27.3.",
-      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/1853e71ef07162c4e267e3e1e06062b0320aa5d7/duobar-check.js"
+      "unsupportedMessage": "i-shaped Check supports iOS 27.0 to 27.3.",
+      "scriptURL": "https://raw.githubusercontent.com/Trustcache/mineland-cyanide/c52dcaefb7fbcba60ffd61764d1c07ef8307b6be/duobar-check.js"
     }
   ]
 }
