@@ -1,14 +1,15 @@
-// DuoBar Check for Cyanide (QuickLoader / repo tweak), by Trustcache.
+// i-shaped Check for Cyanide (QuickLoader / repo tweak), by Trustcache.
 //
 // Changes nothing on the screen. It looks whether this iOS has Apple's own
 // status item of the iPhone Duo, and copies a list of the status bar's views to
-// the clipboard. The list can contain the clock and the carrier name.
+// the clipboard, together with everything the Dynamic Island shows right now.
+// It can contain the clock, the carrier name and names such as a song title.
 
 (function () {
     "use strict";
 
     var startedAt = Date.now();
-    function say(text) { log("[duobar-check] " + text); }
+    function say(text) { log("[check] " + text); }
     function isPtr(v) { return typeof v === "string" && parseInt(v, 16) >= 0x100000000; }
     function timeLeft() { return Date.now() - startedAt < 11000; }
     // Main thread for everything that returns an object: Cyanide keeps those alive.
@@ -27,7 +28,7 @@
         var text = ui(r_class("NSMutableString"), "string");
         function add(line) { ui(text, "appendString:", str(line)); }
 
-        add("DuoBar Check 0.1, iOS ");
+        add("i-shaped Check 0.2, iOS ");
         ui(text, "appendString:", ui(ui(r_class("UIDevice"), "currentDevice"), "systemVersion"));
         var lines = CLASSES.map(function (name) { return (isPtr(r_class(name)) ? "yes " : "NO  ") + name; });
         lines.forEach(say);
@@ -38,6 +39,7 @@
                         str("SELF CONTAINS 'StatusBar' OR SELF CONTAINS 'Battery'"), ui(r_class("NSArray"), "array"));
         if (!isPtr(filter)) throw new Error("no filter");
 
+        var islandClass = r_class("SBSystemApertureWindow");
         var app = ui(r_class("UIApplication"), "sharedApplication");
         var scenes = ui(ui(app, "connectedScenes"), "allObjects");
         var seen = [];
@@ -49,6 +51,12 @@
                 var win = r_msg2(windows, "objectAtIndex:", j, 0);
                 if (!isPtr(win) || seen.indexOf(win) >= 0 || !has(win, "recursiveDescription")) continue;
                 seen.push(win);
+                if (isPtr(islandClass) && parseInt(r_msg2(win, "isKindOfClass:", islandClass, 0).slice(-1), 16)) {
+                    add("\n== island\n");
+                    ui(text, "appendString:", ui(win, "recursiveDescription"));
+                    add("\n");
+                    continue;
+                }
                 var all = ui(ui(win, "recursiveDescription"), "componentsSeparatedByString:", newline);
                 var found = ui(all, "filteredArrayUsingPredicate:", filter);
                 if (!count(found, "count")) continue;
