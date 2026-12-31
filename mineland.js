@@ -16,13 +16,14 @@
 // @param: slider | islandOpacity | Island Opacity | 0.30 | 0.0-1.0
 // @param: switch | islandOutline | Island Outline | false
 // @param: switch | blackToClear | Black to Clear | true
+// @param: switch | simpleSiri | Simple Siri Animation | true
 // @param: switch | islandOnTop | Island on Top | false
 // @param: switch | hideIsland | Disable Island Functionality | false
 
 (function () {
     "use strict";
 
-    var VERSION = "3.2.0";
+    var VERSION = "3.3.0";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -158,6 +159,7 @@
         opacity: typeof islandOpacity === "undefined" ? 0.3 : islandOpacity,
         outline: typeof islandOutline !== "undefined" && on(islandOutline),
         clear:   typeof blackToClear === "undefined" || on(blackToClear),
+        siri:    typeof simpleSiri === "undefined" || on(simpleSiri),
         onTop:   typeof islandOnTop !== "undefined" && on(islandOnTop),
         away:    typeof hideIsland !== "undefined" && on(hideIsland)
     };
@@ -506,6 +508,19 @@
         });
     }
 
+    // Search and Siri grow out of the island and shrink back into it. When they are
+    // closed, iOS leaves their last picture, a black pill, on the screen for 0.7 s
+    // more, because its own island is meant to be in front of it. This is Apple's
+    // own switch for that animation. iOS tells Siri about a change at once, and
+    // later Siri windows read it as well.
+    function applySiriAnimation() {
+        var settings = uiIfHas(cls("SBAssistantIslandDomain"), "rootSettings");
+        if (!has(settings, "setSystemApertureUnifiedAnimationEnabled:")) { say("no Siri animation setting"); return; }
+        var simple = opt.enabled && opt.siri;
+        ui(settings, "setSystemApertureUnifiedAnimationEnabled:", simple ? 0 : 1);
+        say("Siri animation " + (simple ? "simple" : "as Apple made it"));
+    }
+
     // -------------------------------------------------------------------- run
 
     function run() {
@@ -527,6 +542,7 @@
         var problems = [];
         var y = wantedOffset(), still = stillAlpha(), alpha = movingAlpha();
         if (!applyTint(still)) problems.push("opacity not changed");
+        applySiriAnimation();
         var moved = 0, pills = 0, homes = [];
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
