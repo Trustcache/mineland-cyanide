@@ -25,5 +25,5 @@ for l in open(sys.argv[1],errors='replace'):
         on=bool(want.match(name)); cur=name
         if on: print('FUNC '+name)
     elif on: print('DIS '+l.rstrip()[17:])
-    if '_stageCoordinator' in l or 'assistantIslandWorkspace' in l or 'AssistantIslandStageCoordinator' in l: print('USE '+cur+' | '+l.rstrip()[17:])
+    if re.search(r'updateResidentInactive|setAmbientModeEntered|setHostWindowAlpha|isResidentInactive|_isPrewarmDisabled',l) or '_stageCoordinator' in l or 'assistantIslandWorkspace' in l or 'AssistantIslandStageCoordinator' in l: print('USE '+cur+' | '+l.rstrip()[17:])
 P
