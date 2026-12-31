@@ -48,4 +48,9 @@ w = start(); assert.deepEqual(["_UIClickFeedbackGenerator", "_UIStatesFeedbackGe
 assert.deepEqual(w.hidden("_UIClickFeedbackGenerator", true), [[1, 0.55]]); assert.deepEqual(w.hidden("UIImpactFeedbackGenerator: 0x2; style = Light"), [[1, 0.55]]); assert.equal(w.logs.filter(l => l.includes("not on this iOS")).length, 0);
 w.flip(false); assert.deepEqual(w.hidden("_UIClickFeedbackGenerator"), [["apple", 1]]);
 w = start({}, [PLAY, "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"]); assert(w.logs.some(l => /^UIFeedbackGenerator:/.test(l)));
+// Silent Mode
+const mode = (w, type) => w.take(() => hooks_(w, "UINotificationFeedbackGenerator _privateNotificationOccurred:")({}, () => w.felt.push([0, "apple", 1]), type)), hooks_ = (w, k) => w.hooks[k];
+w = start({ ringer: 90 }); assert.deepEqual([mode(w, 1004), mode(w, 1005), mode(w, 1002)], [[[2, 0.9], [2, 0.9], [2, 0.9]], [[2, 0.9]], [["apple", 1]]]);
+assert.deepEqual(mode(start({ ringer: 0 }), 1004), []); w.flip(false); assert.deepEqual(mode(w, 1004), [["apple", 1]]); assert(!w.hooks["SBRingerControl _playSoundForRingerMuted:"]);
+w = start({}, ["_privateNotificationOccurred:"]); assert.equal(w.take(() => w.hooks["SBRingerControl _playSoundForRingerMuted:"]({}, () => {}, true)).length, 3);
 console.log("haptic boost: all passed");

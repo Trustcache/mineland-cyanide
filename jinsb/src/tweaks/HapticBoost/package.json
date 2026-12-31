@@ -1,7 +1,7 @@
 {
   "id": "trustcache.hapticboost",
   "name": "Haptic Boost",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Trustcache",
   "section": "System",
   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different.",
@@ -10,6 +10,7 @@
     { "key": "medium", "title": "Medium (%)", "kind": "slider", "default": 85, "min": 0, "max": 100, "step": 5 },
     { "key": "heavy", "title": "Heavy (%)", "kind": "slider", "default": 100, "min": 0, "max": 100, "step": 5 },
     { "key": "double", "title": "Heavy: Two Pulses", "kind": "switch", "default": true },
+    { "key": "ringer", "title": "Silent Mode (%)", "kind": "slider", "default": 100, "min": 0, "max": 100, "step": 5 },
     { "key": "tick", "title": "Scroll Ticks (%)", "kind": "slider", "default": 35, "min": 0, "max": 60, "step": 5 },
     { "kind": "note", "title": "0 is silent. Light always stays weaker than medium." },
     { "key": "sample", "title": "Play a Sample After Changes", "kind": "switch", "default": true },

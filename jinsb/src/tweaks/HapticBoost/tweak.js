@@ -7,7 +7,7 @@
 // Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.
 // All of them play through one method of UIFeedbackGenerator, which is hooked here as well.
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const SECOND = 0.07;                         // seconds from a heavy tap to its second pulse
 const LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid
 const KIND = ["light", "medium", "heavy", "light", "medium"];
@@ -72,6 +72,14 @@ function note(line) {                         // each different line at most thr
   const times = seen.get(line) || 0; if (times < 3 && seen.size < 60) { seen.set(line, times + 1); log(line); }
 }
 // iOS's own tap plays when ours cannot. What it does inside goes through the hooks untouched.
+// Silent Mode: three pulses for on, one for off. iOS plays it as a private notification with these numbers.
+const RINGER = { 1004: [0, 0.1, 0.2], 1005: [0] };
+function ringer(type) {
+  if (!taps) return false;
+  const amount = percent("ringer"); note("silent mode " + (type === 1004 ? "on" : "off"));
+  if (amount > 0) for (const at of RINGER[type]) if (at) after(at, () => tap(taps.strong, amount)); else tap(taps.strong, amount);
+  return true;
+}
 function untouched(orig, args = []) { const was = ours; ours = true; try { orig(...args); } finally { ours = was; } }
 function boosted(kind, intensity, orig) {
   note("tap: " + kind);
@@ -93,6 +101,12 @@ const PRIVATE = [
   [/Notification/, null], [/Click|Button/, () => letGo ? "light" : "heavy"], [/Selection|Slider|Snapping|Modulation/, () => "tick"],
   [/Keyboard|Edge/, () => "light"], [/Impact/, self => kindOf(self)], [/./, () => "medium"],
 ];
+const direct = listen("UINotificationFeedbackGenerator", "_privateNotificationOccurred:", (self, orig, type) => {
+  if (free()) return orig();
+  if (RINGER[type] && ringer(type)) return;
+  note("event " + type + ": left as it is"); untouched(orig);
+});
+if (!direct) listen("SBRingerControl", "_playSoundForRingerMuted:", (self, orig, muted) => { if (free() || !ringer(muted ? 1004 : 1005)) orig(); });
 function any(self, orig, feedback) {
   if (free() || !feedback) return orig();
   const name = (/[A-Za-z_]\w*/.exec(String(self)) || ["?"])[0], kind = PRIVATE.find(([pattern]) => pattern.test(name))[1];
