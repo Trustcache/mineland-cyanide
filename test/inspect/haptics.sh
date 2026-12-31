@@ -3,7 +3,7 @@
 set -uo pipefail
 W="$(mktemp -d)"
 R="$(xcrun simctl list runtimes -j | python3 -c 'import json,sys
-r=[r for r in sorted(json.load(sys.stdin)["runtimes"],key=lambda r:r["version"]) if r["version"].startswith("27")][0]
+r=[r for r in sorted(json.load(sys.stdin)["runtimes"],key=lambda r:r["version"]) if r["identifier"].split(".")[-1].startswith("iOS")][-1]; print("VERSION",r["version"],file=sys.stderr)
 print(r.get("runtimeRoot") or r["bundlePath"]+"/Contents/Resources/RuntimeRoot")')"
 echo "ROOT $R"
 SB="$R/System/Library/PrivateFrameworks/SpringBoard.framework/SpringBoard"; UK="$R/System/Library/PrivateFrameworks/UIKitCore.framework/UIKitCore"
