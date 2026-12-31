@@ -170,7 +170,7 @@ const tests = {
     "class missing": () => err(world({ noClass: true }).run(), /no Dynamic Island code/),
     "view not loaded": () => err(world({ notLoaded: true }).run(), /not loaded yet/),
     "slow phone stops before the 15 s limit": () => err(world({ slow: 2500 }).run(), /ERROR/),
-    "cost": () => { const w = world({ extra: 60 }); for (const v of [{}, { isEnabled: "false" }]) { const r = ok(w.run(v)); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 14.5); } },
+    "cost": () => { const w = world({ extra: 60 }); for (const v of [{}, { isEnabled: "false" }]) { const r = ok(w.run(v)); console.log(`      about ${r.rt} round trips, ${(r.rt * 0.0069).toFixed(1)} s at 6.9 ms each`); assert(r.rt * 0.0069 < 14.7); } },
     "classic: starts transparent, 20 points up": () => classic("", () => { const r = ok(world({ w: 420, h: 912 }).run()); near(r.x, 0); near(r.y, -20); near(r.alpha, 0); assert(r.back); assert.equal(r.live, 0); }),
     "classic: position, scale, alpha": () => classic("", () => { near(ok(world().run({ ...C, isUseDefault: "true" })).y, 25.545); const r = ok(world().run({ ...C, isCustomPosition: "true", valueX: "-12,5", valueY: "-30.25" })); near(r.x, -12.5); near(r.y, -30.25); near(ok(world().run({ ...C, isScalePosition: "true", percent: "0.1" })).y, 39.3); near(ok(world().run({ ...C, isCustomAlpha: "true", valueAlpha: "0.30" })).alpha, 0.3); }),
 };

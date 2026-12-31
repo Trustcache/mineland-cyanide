@@ -22,7 +22,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "2.7.0";
+    var VERSION = "2.7.1";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -40,8 +40,8 @@
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
     var CURTAIN_PILLS = ["curtainView", "highLevelSubBackgroundParent"];
-    // The gain map views of the containers sit inside the two "...SubBackgroundParent".
-    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "contentBorderView"];
+    // Without the two gain map views, the black pill comes back in Siri.
+    var CONTAINER_SHAPES = ["blobEnablingBlackFillView", "elevatedGainMapView", "gainMapView", "contentBorderView"];
     var OFF_SCREEN = -3000;
 
     // How far the island moves, in points.
@@ -359,7 +359,7 @@
     // The black outline, and the black shapes that iOS shows for a moment when
     // the island empties and while Siri is open. The setting covers islands that
     // iOS creates later.
-    function applyContainers(controller, controllerClass) {
+    function applyContainers(controller, controllerClass, home) {
         var settings = readVariable(controller, controllerClass, "settings");
         if (has(settings, "setContentBorderEnabled:")) ui(settings, "setContentBorderEnabled:", opt.enabled ? 0 : 1);
         var containers = readVariable(controller, controllerClass, "orderedContainerViews");
@@ -367,7 +367,6 @@
         var containerClass = cls("SBSystemApertureContainerView");
         var list = [];
         each(containers, 4, function (container) { if (isKind(container, containerClass)) list.push(container); });
-        applyShadowPicture(ui(ui(controller, "viewIfLoaded"), "layer"), list, containerClass);
         CONTAINER_SHAPES.forEach(function (key) {
             list.forEach(function (container) {
                 if (!timeLeft()) return;
@@ -375,6 +374,8 @@
                 if (isKind(shape, cls("UIView"))) setHidden(ui(shape, "layer"), opt.enabled);
             });
         });
+        if (timeLeft()) applyShadowPicture(home, list, containerClass);
+        else say("no time left for Smooth Fade Out");
     }
 
     // Siri covers the windows of the island, and the display could then fill its
@@ -414,9 +415,10 @@
         var problems = [];
         var y = wantedOffset(), still = stillAlpha(), alpha = movingAlpha();
         if (!applyTint(still)) problems.push("opacity not changed");
-        var moved = 0, pills = 0;
+        var moved = 0, pills = 0, homes = [];
         controllers.forEach(function (controller) {
             var layer = ui(ui(controller, "viewIfLoaded"), "layer");
+            homes.push(layer);
             if (!isPtr(layer)) return;
             applyOffset(layer, y);
             moved++;
@@ -433,9 +435,9 @@
             if (isPtr(host)) setOwnPill(host);
         });
         if (!curtains.length) problems.push("the curtain was not found");
-        controllers.forEach(function (controller) { applyContainers(controller, controllerClass); });
-        if (timeLeft()) applySiri(scenes);
-        else say("no time left for the Siri layer");
+        // Siri first: what comes last is left out when the time is up.
+        applySiri(scenes);
+        controllers.forEach(function (controller, i) { applyContainers(controller, controllerClass, homes[i]); });
         say((opt.enabled ? "on" : "off") + ", island y " + y + ", opacity " + still.toFixed(2) + " still, " + alpha.toFixed(2) + " moving" + ", " + pills + " pill views");
 
         if (problems.length) throw new Error(problems.join("; "));
