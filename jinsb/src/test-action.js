@@ -16,15 +16,17 @@ function start(o = {}) {
         SBScreenshotManagerDataSource: obj("c", { alloc: () => ds }), SBScreenshotManager: obj("c", { alloc: () => mgr }),
         AVFlashlight: o.noFlash ? null : obj("c", { hasFlashlight: () => true, alloc: () => torch }),
         LSApplicationWorkspace: obj("c", { defaultWorkspace: () => ws }),
-        NSURL: obj("c", { "URLWithString:": s => s }),
+        NSURL: obj("c", { "URLWithString:": s => s }), NSNumber: obj("c", { "numberWithBool:": b => b }),
         AVOutputContext: o.noCtx ? null : obj("c", { sharedSystemAudioContext: () => context, sharedAudioPresentationOutputContext: () => context }) };
     const env = { cls: n => n in classes ? classes[n] : null, log: (...a) => logs.push(a.join(" ")),
         pref: k => ({ ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...o.prefs })[k],
         hook: (c, s, f) => { hooks[c + " " + s] = f; return !o.noHook; }, after: (s, f) => timers.push(f), onSwitch: f => { flip = f; }, device: { model: "iPhone18,4", system: "27.0.1" } };
     new Function(...Object.keys(env), pkg.script)(...Object.values(env));
-    const fire = (event = 2) => { let ran = 0; hooks["SBActionHardwareButton _performActionForEvent:interactionTime:"]({}, () => ran++, event, 0); return ran; };
+    const self = obj("Button", { "setValue:forKey:": (v, k) => { assert.equal(k, "inhibitActions"); self.raw.inhibit = v; } });
+    const up = () => { let ran = 0; self.raw.inhibit = false; hooks["SBActionHardwareButton performActionsForButtonUp:"](self, () => { ran += self.raw.inhibit ? 0 : 1; }, null); return ran; };
+    const longPress = () => { let ran = 0; hooks["SBActionHardwareButton performActionsForButtonLongPress:"](self, () => ran++, null); return ran; };
     return { logs, world, flip: v => flip(v), wait: () => { while (timers.length) timers.shift()(); },
-        single: () => { const r = fire(); return r; }, hold: () => fire(5), press: () => fire() };
+        single: up, press: up, hold: () => { longPress(); return up(); } };
 }
 // one press, AirPods connected -> switch ANC, iOS action skipped
 let w = start({ current: NC }); assert.equal(w.single(), 0); w.wait(); assert.equal(w.world.anc, CLEAR); assert.equal(w.world.shots, 0);

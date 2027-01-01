@@ -9,7 +9,7 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.2.0", BUTTON = "SBActionHardwareButton";
+const VERSION = "0.3.0", BUTTON = "SBActionHardwareButton";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -100,14 +100,20 @@ function press() {
   after(delay, () => { if (mine === token && on) { count = 0; attempt("one press", onePress); } });
 }
 
-let placed = 0;
-if (hook(BUTTON, "_performActionForEvent:interactionTime:", (self, orig, event, time) => {
-  log("button: _performActionForEvent event", String(event));
-  if (on && Number(event) === 2) return press();      // single press: ours, iOS's action is skipped
-  orig();                                              // hold and everything else: iOS does its thing
+// Stops iOS's own action for this press without skipping the button's cleanup: _inhibitActions gates the action inside
+// performActionsForButtonUp:, so we set it, run the original (which cleans up but does nothing), then clear it.
+function inhibit(self, value) {
+  const Num = cls("NSNumber");
+  if (Num && has(self, "setValue:forKey:")) attempt("inhibit", () => self.setValue_forKey_(Num.numberWithBool_(!!value), "inhibitActions"));
+}
+let held = false, placed = 0;
+hook(BUTTON, "performActionsForButtonLongPress:", (self, orig, longPress) => { held = true; orig(); });   // a hold does iOS's thing
+if (hook(BUTTON, "performActionsForButtonUp:", (self, orig, up) => {
+  if (!on) return orig();
+  if (held) { held = false; return orig(); }           // this release ends a hold: let iOS finish, don't count it
+  inhibit(self, true); orig(); inhibit(self, false);    // a tap: run the cleanup but skip iOS's action
+  attempt("the press", press);
 })) placed++;
-for (const sel of ["performActionsForButtonDown:", "performActionsForButtonUp:", "performActionsForButtonLongPress:"])
-  hook(BUTTON, sel, (self, orig) => { log("button:", sel); orig(); });
 
 onSwitch(value => { on = !!value; if (!on) { count = 0; token++; } });
 log("Action Button", VERSION, "on", device.model, device.system + ":", placed ? "watching the Action Button" : "could NOT watch the Action Button on this iOS");
