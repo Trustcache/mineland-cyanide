@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.1.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.2.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -138,8 +138,8 @@ function filter(light = 1) {
 const filters = (use, light = 1) => use && filter(light) ? [filter(light)] : null;
 // Unlocking shows the face and then a soft glowing orb. Both are one Core Animation package, and a filter over it breaks
 // the orb up. The black square of the face is a layer in the package with a black background, so that one is taken away.
-// If a package has no such layer, the filter is used after all, and only until the state changes to "success".
-const TRAILING = "SBLockElementTrailingContentView", DONE = "ishapedFace", SUCCESS = -1, SET_STATE = "setState:animated:completion:";
+// If a package has no such layer, the filter is used after all, and only in the two states with the face.
+const TRAILING = "SBLockElementTrailingContentView", DONE = "ishapedFace", WITH_FACE = [0, 1], SET_STATE = "setState:animated:completion:";
 const kindOf = thing => (/^<?([\w.]+)/.exec(String(thing)) || ["", "?"])[1];
 // "UIExtendedGrayColorSpace 0 1", or "<CGColor 0x1> [<CGColorSpace 0x2> (kCGColorSpaceICCBased; ...)] ( 0 0 0 1 )"
 function isBlack(color) {
@@ -187,9 +187,11 @@ function giveBack() {
   if (timed) timed.layer().setFilters_(null);
   timed = null;
 }
+const states = [];
 const stateHook = !!cls(TRAILING) && hook(TRAILING, SET_STATE, (self, orig, state) => {
   orig();
-  if (timed) attempt("the face", () => timed.layer().setFilters_(filters(on && state !== SUCCESS, 2)));
+  if (states.length < 12) { states.push(state); log("Face ID state", state, timed ? "(filter)" : ""); }
+  if (timed) attempt("the face", () => timed.layer().setFilters_(filters(on && WITH_FACE.includes(state), 2)));
 });
 // The package can be made a moment after the lock shows.
 function watchFace(root) {
@@ -268,6 +270,7 @@ function frost(container, back) {
     under.setTag_(FROST);
     under.setUserInteractionEnabled_(false);
     under.setAutoresizingMask_(18);
+    under.setClipsToBounds_(true);                       // glass cuts itself to the corners, a blur does not
     whenGone(under, "removeFromSuperview", 0);
   }
   container.insertSubview_belowSubview_(under, back);     // also when what is above it was made again
@@ -282,14 +285,21 @@ function show(container, back, full) {
 function remove(container, which) { const old = container.viewWithTag_(which); if (old) old.removeFromSuperview(); }
 
 // iOS repeats itself a lot, so an island that is right already costs five messages.
-let notes = 0;
+let notes = 0, open = null;
+const bubbles = [];                                      // the islands that have glass
+// While Search or Siri is open, their own black is behind the island.
+function searchOpen() {
+  if (open && attempt("Search", () => open.isResidentInactive() || open.invalidated()) !== false) open = null;
+  return !!open;
+}
 function dress(container, animated, again) {
-  const full = on && !!container.elementViewController();
+  const full = on && !!container.elementViewController() && !searchOpen();
   let back = container.viewWithTag_(tag());
   if (!back) {
     if (!full) return;
     content(container);
     back = make(container);
+    if (!bubbles.some(other => other.isEqual_(container))) bubbles.push(container);
     frost(container, back);
   } else if (again) { fit(container, back); if (!opt.glass) paint(back); frost(container, back); }
   else if (shown(back) === full) return;
@@ -309,11 +319,20 @@ function dress(container, animated, again) {
 // method. Opening it again makes the window visible, as always.
 const STAGE = "SBAssistantIslandStageController", CLOSED = "_updateResidentInactive", WINDOW = "_setHostWindowAlpha:";
 function stageClosed(stage) {
-  if (!opt.look || !opt.search || !has(stage, "isResidentInactive") || !has(stage, WINDOW) || !stage.isResidentInactive()) return;
+  if (!opt.look || !opt.search || !has(stage, WINDOW)) return;
   View.beginAnimations_context_(null, null);
   View.setAnimationDuration_(0.15);
   attempt("Search", () => stage.call(WINDOW, 0));
   View.commitAnimations();
+}
+
+// Every change of Search comes by here, also when it opens.
+function stageChanged(stage) {
+  const closed = !!stage.isResidentInactive(), before = !!open;
+  if (!closed) open = stage;
+  else if (open && open.isEqual_(stage)) open = null;
+  if (before !== !!open) for (const container of bubbles) attempt("a bubble", () => dress(container, true, false));
+  if (closed) stageClosed(stage);
 }
 
 // ---- everything ----
@@ -342,7 +361,7 @@ else {
     if (next && !(before && before.isEqual_(next))) attempt("an activity", () => activity(next));
     attempt("a bubble", () => dress(self, true, false));
   });
-  const searching = !!cls(STAGE) && hook(STAGE, CLOSED, (self, orig) => { orig(); if (on) attempt("Search", () => stageClosed(self)); });
+  const searching = !!cls(STAGE) && ["isResidentInactive", "invalidated"].every(sel => !!cls(STAGE).call("instancesRespondToSelector:", sel)) && hook(STAGE, CLOSED, (self, orig) => { orig(); if (on) attempt("Search", () => stageChanged(self)); });
   const found = apply();
   log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following," : "NOT following,", searching ? "Search too" : "Search not found");
   if (!Glass) log("there is no Liquid Glass on this iOS, so the tint is used");
