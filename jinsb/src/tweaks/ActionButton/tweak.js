@@ -9,7 +9,7 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.4.0", BUTTON = "SBActionHardwareButton";
+const VERSION = "0.5.0", BUTTON = "SBActionHardwareButton";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -105,18 +105,14 @@ function press() {
   after(delay, () => { if (mine === token && on) { count = 0; attempt("one press", onePress); } });
 }
 
-// Stops iOS's own action for this press without skipping the button's cleanup: _inhibitActions gates the action inside
-// performActionsForButtonUp:, so we set it, run the original (which cleans up but does nothing), then clear it.
-function inhibit(self, value) {
-  const Num = cls("NSNumber");
-  if (Num && has(self, "setValue:forKey:")) attempt("inhibit", () => self.setValue_forKey_(Num.numberWithBool_(!!value), "inhibitActions"));
-}
 let held = false, placed = 0;
 hook(BUTTON, "performActionsForButtonLongPress:", (self, orig, longPress) => { held = true; orig(); });   // a hold does iOS's thing
 if (hook(BUTTON, "performActionsForButtonUp:", (self, orig, up) => {
   if (!on) return orig();
   if (held) { held = false; return orig(); }           // this release ends a hold: let iOS finish, don't count it
-  inhibit(self, true); orig(); inhibit(self, false);    // a tap: run the cleanup but skip iOS's action
+  // A tap: don't call the original, so iOS's own action is skipped and only ours runs. (No KVC poking here — that
+  // threw an uncatchable ObjC exception and resprung.)
+  log("button: tap");
   attempt("the press", press);
 })) placed++;
 

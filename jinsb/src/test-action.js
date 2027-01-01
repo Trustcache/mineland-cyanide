@@ -22,8 +22,9 @@ function start(o = {}) {
         pref: k => ({ ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...o.prefs })[k],
         hook: (c, s, f) => { hooks[c + " " + s] = f; return !o.noHook; }, after: (s, f) => timers.push(f), onSwitch: f => { flip = f; }, device: { model: "iPhone18,4", system: "27.0.1" } };
     new Function(...Object.keys(env), pkg.script)(...Object.values(env));
-    const self = obj("Button", { "setValue:forKey:": (v, k) => { assert.equal(k, "inhibitActions"); self.raw.inhibit = v; } });
-    const up = () => { let ran = 0; self.raw.inhibit = false; hooks["SBActionHardwareButton performActionsForButtonUp:"](self, () => { ran += self.raw.inhibit ? 0 : 1; }, null); return ran; };
+    const self = obj("Button", {});
+    // a tap returns 0 (the original is skipped, so iOS's own action stays suppressed); off or a hold's release returns 1.
+    const up = () => { let ran = 0; hooks["SBActionHardwareButton performActionsForButtonUp:"](self, () => ran++, null); return ran; };
     const longPress = () => { let ran = 0; hooks["SBActionHardwareButton performActionsForButtonLongPress:"](self, () => ran++, null); return ran; };
     return { logs, world, flip: v => flip(v), wait: () => { while (timers.length) timers.shift()(); },
         single: up, press: up, hold: () => { longPress(); return up(); } };

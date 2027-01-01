@@ -5,12 +5,12 @@
   {
    "id": "trustcache.actionbutton",
    "name": "Action Button",
-   "version": "0.4.0",
+   "version": "0.5.0",
    "author": "Trustcache",
    "description": "Remaps the Action Button: one press, two presses, and a special case for AirPods. One press switches the AirPods between Noise Cancellation and Transparency when connected, otherwise it does the action you set. Replaces RealActionButton.",
    "section": "System",
-   "file": "packages/trustcache.actionbutton-0.4.0.json",
-   "sha256": "2a5f343cfb5f8d0a1c75eedc6e83e25478b49090779a0d3ca9ba3aa960dc8caa"
+   "file": "packages/trustcache.actionbutton-0.5.0.json",
+   "sha256": "dafe1a2e16dc38f6da634d9447c0e27ca00d75c341516fc0620b1db7ee5bcd5d"
   },
   {
    "id": "trustcache.hapticboost",
