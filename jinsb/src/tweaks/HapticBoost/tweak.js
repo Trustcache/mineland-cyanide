@@ -7,7 +7,7 @@
 // Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.
 // All of them play through one method of UIFeedbackGenerator, which is hooked here as well.
 
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const SECOND = 0.07;                         // seconds from a heavy tap to its second pulse
 const LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid
 const KIND = ["light", "medium", "heavy", "light", "medium"];
@@ -117,11 +117,61 @@ function any(self, orig, feedback) {
 const PLAY = ["_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:", "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"];
 const central = PLAY.filter(sel => listen("UIFeedbackGenerator", sel, any)).length;
 
+// ---- new taps, where iOS has none ----
+// Each has a switch, and one slider sets how strong they are. `gap` keeps a burst of calls from becoming a buzz.
+const last = {};
+function extra(key, share, strong, gap = 80) {
+  if (!on || !taps || !pref(key)) return false;
+  const now = Date.now(), amount = percent("extra") * share;
+  if (now - (last[key] || 0) < gap) return false;
+  last[key] = now; note("new tap: " + key);
+  if (amount > 0) tap(strong ? taps.strong : taps.soft, amount);
+  return amount > 0;
+}
+const quietly = (what, fn) => { try { return fn(); } catch (e) { note(what + " failed: " + e); return null; } };
+
+// The Home Screen and folders with more than one page. iOS changes the page when it is half way in.
+listen("SBFolderController", "folderView:currentPageIndexDidChange:", (self, orig) => { orig(); extra("pages", 0.7, false); });
+// Every step, also while a button is held.
+for (const sel of ["increaseVolume", "decreaseVolume"]) listen("SBVolumeControl", sel, (self, orig) => { orig(); extra("volume", 0.8, false, 40); });
+
+// Not for what has a tap of its own (Face ID, Siri, Silent Mode, the flashlight), nor for the dot of the camera.
+const OWN = /IdentifierLock|SBLock|AssistantIsland|Ringer|RecordingIndicator|Flashlight/;
+function nameOf(controller) {
+  const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
+  return String(provider) + (has(provider, "elementIdentifier") ? " " + provider.elementIdentifier() : "");
+}
+listen("SBSystemApertureContainerView", "setElementViewController:", (self, orig, next) => {
+  const before = on && pref("island") ? quietly("the island", () => self.elementViewController()) : null;
+  orig();
+  if (!on || !pref("island") || !!before === !!next) return;
+  quietly("the island", () => { if (!OWN.test(nameOf(next || before))) extra("island", next ? 1 : 0.6, false, 500); });
+});
+
+// iOS reports the battery often, so only a change counts. Wireless charging is the same.
+let plugged = null;
+listen("SBUIController", "updateBatteryState:", (self, orig, state) => {
+  orig();
+  const now = state && state.ExternalConnected;
+  if (now === undefined || now === null) return;
+  const was = plugged; plugged = !!Number(now);
+  if (was === null || was === plugged) return;
+  if (extra("charger", 1, true, 300) && plugged) after(0.14, () => { if (on) tap(taps.strong, percent("extra")); });
+});
+function chargingNow() {
+  const device = cls("UIDevice").currentDevice();
+  if (!device.isBatteryMonitoringEnabled()) device.setBatteryMonitoringEnabled_(true);
+  const state = Number(device.batteryState());      // 1 unplugged, 2 charging, 3 full
+  if (plugged === null && state > 0) plugged = state > 1;
+}
+
 // ---- settings ----
-let round = 0;
+let round = 0, strength = null;
 function sample() {
   if (!on || !taps || !pref("sample")) return;
   const mine = ++round;                      // only the last change counts while a slider moves
+  const before = strength; strength = percent("extra");
+  if (before !== null && before !== strength) return after(0.4, () => { if (mine === round && on && strength > 0) tap(taps.soft, strength); });
   ["light", "medium", "heavy"].forEach((kind, i) => after(0.4 + i * 0.6, () => { if (mine === round && on) play(kind, 1); }));
 }
 onPrefs(sample);
@@ -134,5 +184,6 @@ after(1, () => {
   if (pref("details") || !central) for (const name of ["UIFeedbackGenerator", "_UIFeedback", "_UIFeedbackEngine"]) {
     const c = cls(name); log(name + ":", has(c, "_shortMethodDescription") ? String(c.call("_shortMethodDescription")).slice(0, 6000) : "not found");
   }
+  quietly("the charger", chargingNow);
   sample();
 });

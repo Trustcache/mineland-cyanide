@@ -1,10 +1,10 @@
 {
   "id": "trustcache.hapticboost",
   "name": "Haptic Boost",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Trustcache",
   "section": "System",
-  "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different.",
+  "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island and the charger.",
   "prefs": [
     { "key": "light", "title": "Light (%)", "kind": "slider", "default": 55, "min": 0, "max": 80, "step": 5 },
     { "key": "medium", "title": "Medium (%)", "kind": "slider", "default": 85, "min": 0, "max": 100, "step": 5 },
@@ -13,6 +13,12 @@
     { "key": "ringer", "title": "Silent Mode (%)", "kind": "slider", "default": 100, "min": 0, "max": 100, "step": 5 },
     { "key": "tick", "title": "Scroll Ticks (%)", "kind": "slider", "default": 35, "min": 0, "max": 60, "step": 5 },
     { "kind": "note", "title": "0 is silent. Light always stays weaker than medium." },
+    { "key": "pages", "title": "New: Home Screen Pages", "kind": "switch", "default": true },
+    { "key": "volume", "title": "New: Volume Buttons", "kind": "switch", "default": true },
+    { "key": "island", "title": "New: Dynamic Island", "kind": "switch", "default": true },
+    { "key": "charger", "title": "New: Charger", "kind": "switch", "default": true },
+    { "key": "extra", "title": "Strength of New Taps (%)", "kind": "slider", "default": 60, "min": 0, "max": 100, "step": 5 },
+    { "kind": "note", "title": "Charger: two taps when it is connected, one when it is removed." },
     { "key": "sample", "title": "Play a Sample After Changes", "kind": "switch", "default": true },
     { "key": "details", "title": "Extra Log", "kind": "switch", "default": false },
     { "kind": "note", "title": "The sample is light, medium, heavy." }
