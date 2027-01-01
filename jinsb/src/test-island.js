@@ -21,7 +21,7 @@ const layer = (cls = "CALayer") => { const l = obj(cls, { "removeAnimationForKey
     "addSublayer:": x => { x.s.up = l; l.s.subs.push(x); }, "removeFromSuperlayer": () => { l.s.up.s.subs = l.s.up.s.subs.filter(x => x !== l); }, "setRenderMode:": x => { l.s.mode = x; }, "setBounds:": b => { l.s.bounds = b; }, "setPosition:": p => { l.s.position = p; },
     "setFilters:": f => { l.s.filters = f; }, "setBorderColor:": c => { assert.equal(c, 4097); l.s.line = 1; }, "setBorderWidth:": w => { l.s.width = w; } }, { anim: {}, y: 0, own: null, subs: [], filters: null, width: 0 }); return l; };
 const view = (cls = "UIView", extra = {}) => { const v = obj(cls, { layer: () => v.s.layer, "setAlpha:": a => { v.s.alpha = a; }, alpha: () => v.s.alpha, "setTag:": t => { v.s.tag = t; }, "setFrame:": f => { assert(f.length === 4 && f.every(Number.isFinite)); v.s.frame = f; }, bounds: () => [0, 0, 197, 37],
-    "setAutoresizingMask:": m => assert.equal(m, 18), "setUserInteractionEnabled:": x => assert.equal(x, false), "setOverrideUserInterfaceStyle:": x => assert.equal(x, 2), "setBackgroundColor:": c => { v.s.back = c.s; }, window: () => null, "setCornerConfiguration:": c => { v.s.radius = c.s.r; },
+    "setAutoresizingMask:": m => assert.equal(m, 18), "setUserInteractionEnabled:": x => assert.equal(x, false), "setOverrideUserInterfaceStyle:": x => assert.equal(x, 2), "setBackgroundColor:": c => { v.s.back = { a: +c.s.a.toFixed(3) }; }, window: () => null, "setCornerConfiguration:": c => { v.s.radius = c.s.r; },
     "insertSubview:atIndex:": (x, i) => { x.s.up = v; v.s.subs.splice(i, 0, x); }, removeFromSuperview: () => { v.s.up.s.subs = v.s.up.s.subs.filter(x => x !== v); }, "viewWithTag:": t => v.s.subs.find(x => x.s.tag === t) || null, ...extra }, { layer: layer(), alpha: 1, subs: [] }); return v; };
 const owner = (cls, keys, kids = [], extra = {}) => { const o = obj(cls, { viewIfLoaded: () => o.s.view, childViewControllers: () => kids, "valueForKey:": k => { assert(k in keys, `${cls} has no ${k}`); return keys[k]; }, ...extra }, { view: view(), keys }); return o; };
 
@@ -71,8 +71,8 @@ assert(w.show(1) <= 3, "repeats must be cheap");
 w.sb.bubbles.push(w.sb.bubble()); w.show(1, 1); assert.deepEqual(behind(w.sb, 1), ["glass", 0.15]); check(w.sb, true); w.show(null, 1); assert.equal(behind(w.sb, 1), "no glass");       // a second bubble, made later
 w.show(null); assert.equal(behind(w.sb), "no glass"); w.show(1); assert.deepEqual(behind(w.sb), ["glass", 0.15]);
 w.set({ glassiness: 100 }); assert.deepEqual(behind(w.sb), ["glass", 0]); w.set({ glassiness: 0, size: 4.5 }); assert.deepEqual(behind(w.sb), ["glass", 1]); assert.deepEqual(w.sb.bubbles[0].s.subs[0].s.frame, [-4.5, -4.5, 206, 46]);
-w.set({ glass: false }); assert.deepEqual(behind(w.sb), ["tint", 0, 1.67]); assert.equal(behind(w.sb, 1), null); assert(w.show(1) <= 3); w.set({ opacity: 30, outline: false }); assert.deepEqual(behind(w.sb), ["tint", 0.3, 0]);
-w.show(null); assert.equal(behind(w.sb), "no tint"); w.show(1); w.show(1, 1); assert.deepEqual(behind(w.sb, 1), ["tint", 0.3, 0]); w.show(null, 1); w.set({ glass: true }); assert.deepEqual(behind(w.sb), ["glass", 1]);
+w.set({ glass: false, glassiness: 100 }); assert.deepEqual(behind(w.sb), ["tint", 0, 1.67]); assert.equal(behind(w.sb, 1), null); assert(w.show(1) <= 3); w.set({ glassiness: 70, outline: false }); assert.deepEqual(behind(w.sb), ["tint", 0.3, 0]);
+w.show(null); assert.equal(behind(w.sb), "no tint"); w.show(1); w.show(1, 1); assert.deepEqual(behind(w.sb, 1), ["tint", 0.3, 0]); w.show(null, 1); w.set({ glass: true, glassiness: 0 }); assert.deepEqual(behind(w.sb), ["glass", 1]);
 w.set({ below: true }); check(w.sb, true, 44); w.set({ away: true }); check(w.sb, true, -3000); w.set({ below: false, away: false }); check(w.sb, true);
 w.set({ look: false }); check(w.sb, true, 0, false); assert.deepEqual(behind(w.sb), ["glass", 1]); w.flip(false); check(w.sb, false); w.flip(true); check(w.sb, true, 0, false); w.set({ look: true }); check(w.sb, true);      // pill and back
 w.flip(false); check(w.sb, false); assert.equal(behind(w.sb), null); w.show(null); w.show(1); w.set({ size: 1 }); check(w.sb, false); assert.equal(behind(w.sb), null); w.flip(true); check(w.sb, true); assert.deepEqual(behind(w.sb), ["glass", 1]); clean(w);
@@ -80,6 +80,6 @@ w.close(); check(w.sb, true); assert.equal(behind(w.sb), null);              // 
 let again = start(w.sb); check(w.sb, true); assert.deepEqual(behind(w.sb), ["glass", 0.15]); clean(again); again.flip(false); check(w.sb, false);      // opened and injected again
 w = start(phone({ split: true })); check(w.sb, true); clean(w);              // the curtain is only found through the scenes
 w = start(phone({ missing: "curtainView" })); check(w.sb, true); assert.match(w.logs.join(), /no curtainView/);
-w = start(phone({ noGlass: true })); w.show(1); assert.deepEqual(behind(w.sb), ["tint", 0, 1.67]);
+w = start(phone({ noGlass: true })); w.show(1); assert.deepEqual(behind(w.sb), ["tint", 0.15, 1.67]);
 w = start((() => { const p = phone(); p.bubbles[0].s.vc = obj("Element"); return p; })()); assert.deepEqual(behind(w.sb), ["glass", 0.15]);       // in use already
 console.log("i-shaped: all passed");

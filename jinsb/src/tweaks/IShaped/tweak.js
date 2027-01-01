@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.1.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.2.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, tint: between(pref("opacity"), 0, 100) / 100,
+  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -146,7 +146,7 @@ function fit(container, back) {
   back.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_((most > 10 && most < 200 ? most : 44) + more));
 }
 function paint(back) {
-  back.setBackgroundColor_(Color.colorWithWhite_alpha_(0, opt.tint));
+  back.setBackgroundColor_(Color.colorWithWhite_alpha_(0, 1 - opt.clear));
   const layer = back.layer(), line = Color.colorWithWhite_alpha_(1, EDGE[1]);
   layer.setBorderColor_(line.CGColor());
   layer.setBorderWidth_(opt.outline ? EDGE[0] : 0);
