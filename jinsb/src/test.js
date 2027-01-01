@@ -29,45 +29,29 @@ function world(prefs = {}, gone = [], how = "ivar") {
     return w;
 }
 const start = (...a) => { const w = world(...a); wait3(w); return w; }, wait3 = w => { w.wait(3); w.felt.length = 0; };
-// the start plays light, medium, heavy: three different ones
-let w = world(); w.wait(3); assert.deepEqual(w.felt.map(x => x.slice(1)), [[1, 0.55], [2, 0.85], [2, 1], [2, 1]]);
-// every kind stays apart, for every position of the sliders
-w = start(); assert.deepEqual([w.teach(0)(), w.teach(1)(), w.teach(2)(), w.teach(3)(), w.teach(4)(), w.tick()], [[[1, 0.55]], [[2, 0.85]], [[2, 1], [2, 1]], [[1, 0.55]], [[2, 0.85]], [[1, 0.35]]]);
-for (let light = 10; light <= 80; light += 5) for (let medium = 10; medium <= 100; medium += 5) for (const tick of [5, 35, 60]) { w = start({ light, medium, tick, double: true }); const s = [w.tick(), w.teach(0)(), w.teach(1)()].map(x => x[0][1]); assert(s[0] < s[1] * 0.81 && s[1] < s[2] * 0.81, [light, medium, tick, s].join()); assert.equal(w.teach(2)().length, 2); }
-// gentler requests stay gentler, nothing is above 1
-w = start(); const heavy = w.teach(2); assert.deepEqual([heavy(0)[0], heavy(0.5)[0], heavy(9)[0]], [[2, 0.5], [2, 0.75], [2, 1]]);
-w = start({ tick: 0, light: 0, medium: 0, heavy: 0 }); assert.deepEqual([w.tick(), w.teach(0)(), w.teach(1)(), w.teach(2)(), w.hidden("_UIClickFeedbackGenerator")], [[], [], [], [], []]); assert.deepEqual(start({ medium: 0 }).teach(0)(), [[1, 0.55]]); assert.equal(start({ double: false }).teach(2)().length, 1);
+// the start plays a sample: soft, medium, hard — all on the heavy motor (hard fires twice)
+let w = world(); w.wait(3); assert.deepEqual(w.felt.map(x => x.slice(1)), [[2, 0.9], [2, 1], [2, 1], [2, 1]]);
+// each kind plays at its own slider value, always on the heavy motor; ticks use the tick slider
+w = start(); assert.deepEqual([w.teach(0)(), w.teach(1)(), w.teach(2)(), w.teach(3)(), w.teach(4)(), w.tick()], [[[2, 0.9]], [[2, 1]], [[2, 1], [2, 1]], [[2, 0.9]], [[2, 1]], [[2, 0.45]]]);
+// sliders are independent and reach full; the app's requested intensity is ignored (always full slider)
+w = start({ light: 100, medium: 60 }); assert.deepEqual([w.teach(0)()[0], w.teach(1)()[0]], [[2, 1], [2, 0.6]]);
+w = start(); const heavy = w.teach(2); assert.deepEqual([heavy(0)[0], heavy(0.5)[0], heavy(9)[0]], [[2, 1], [2, 1], [2, 1]]);
+// 0 is silent; double off = one hard pulse
+w = start({ tick: 0, light: 0, medium: 0, heavy: 0 }); assert.deepEqual([w.tick(), w.teach(0)(), w.teach(1)(), w.teach(2)(), w.hidden("_UIClickFeedbackGenerator")], [[], [], [], [], []]); assert.equal(start({ double: false }).teach(2)().length, 1);
 // off, unknown generators, missing methods
 w = start(); w.flip(false); assert.deepEqual(w.teach(0)(), [[0, 1]]); assert.deepEqual(w.tick(), [["apple", 1]]); w.flip(true);
-w = start({}, [], "odd"); assert.deepEqual(w.teach(0)(), [[2, 0.85]]); assert(w.logs.some(l => /please send this/.test(l)));
+w = start({}, [], "odd"); assert.deepEqual(w.teach(0)(), [[2, 1]]); assert(w.logs.some(l => /please send this/.test(l)));      // unknown style falls back to medium (full)
 assert.match(start({}, ["impactOccurredAtLocation:"]).logs[0], /not on this iOS: .*AtLocation/);
 // moving a slider plays one sample, of the last position
 w = start({ double: false }); w.change(); w.wait(0.1); w.change(); w.wait(3); assert.equal(w.felt.length, 3);
-// iOS's private generators
-w = start(); assert.deepEqual(["_UIClickFeedbackGenerator", "_UIStatesFeedbackGenerator", "UISelectionFeedbackGenerator", "_UIEdgeFeedbackGenerator", "UINotificationFeedbackGenerator"].map(n => w.hidden(n)), [[[2, 1], [2, 1]], [[2, 0.85]], [[1, 0.35]], [[1, 0.55]], [["apple", 1]]]);
-assert.deepEqual(w.hidden("_UIClickFeedbackGenerator", true), [[1, 0.55]]); assert.deepEqual(w.hidden("UIImpactFeedbackGenerator: 0x2; style = Light"), [[1, 0.55]]); assert.equal(w.logs.filter(l => l.includes("not on this iOS")).length, 0);
-w.flip(false); assert.deepEqual(w.hidden("_UIClickFeedbackGenerator"), [["apple", 1]]);
+// iOS's private generators, all on the heavy motor
+w = start(); assert.deepEqual(["_UIClickFeedbackGenerator", "_UIStatesFeedbackGenerator", "UISelectionFeedbackGenerator", "_UIEdgeFeedbackGenerator", "UINotificationFeedbackGenerator"].map(n => w.hidden(n)), [[[2, 1], [2, 1]], [[2, 1]], [[2, 0.45]], [[2, 0.9]], [["apple", 1]]]);
+assert.deepEqual(w.hidden("_UIClickFeedbackGenerator", true), [[2, 0.9]]); assert.deepEqual(w.hidden("UIImpactFeedbackGenerator: 0x2; style = Light"), [[2, 0.9]]); assert.equal(w.logs.filter(l => l.includes("not on this iOS")).length, 0);
 w = start({}, [PLAY, "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"]); assert(w.logs.some(l => /^UIFeedbackGenerator:/.test(l)));
 // Silent Mode
 const mode = (w, type) => w.take(() => hooks_(w, "UINotificationFeedbackGenerator _privateNotificationOccurred:")({}, () => w.felt.push([0, "apple", 1]), type)), hooks_ = (w, k) => w.hooks[k];
 w = start({ ringer: 90 }); assert.deepEqual([mode(w, 1004), mode(w, 1005), mode(w, 1002)], [[[2, 0.9], [2, 0.9], [2, 0.9]], [[2, 0.9]], [["apple", 1]]]);
 assert.deepEqual(mode(start({ ringer: 0 }), 1004), []); w.flip(false); assert.deepEqual(mode(w, 1004), [["apple", 1]]); assert(!w.hooks["SBRingerControl _playSoundForRingerMuted:"]);
 w = start({}, ["_privateNotificationOccurred:"]); assert.equal(w.take(() => w.hooks["SBRingerControl _playSoundForRingerMuted:"]({}, () => {}, true)).length, 3);
-// the new taps
-const call = (w, key, ...a) => { w.hooks[key]({}, () => {}, ...a); }, one = (w, key, ...a) => w.take(() => call(w, key, ...a));
-const PAGE = "SBFolderController folderView:currentPageIndexDidChange:", UP = "SBVolumeControl increaseVolume", DOWN = "SBVolumeControl decreaseVolume", AC = "SBUIController ACPowerChanged", LOCK = "SBLockScreenManager lockUIFromSource:withOptions:completion:", HOLD = "SBSystemApertureContainerView setElementViewController:";
-const LOCKBTN = "SBLockHardwareButtonActions performSinglePressAction";
-w = start({ extra: 100 }); assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), one(w, DOWN), one(w, LOCKBTN)], [[[1, 0.85]], [[2, 0.55]], [[2, 0.55]], [[2, 1]]]);      // volume a firm tick, lock a strong tap on the button
-assert.deepEqual(w.take(() => { call(w, LOCKBTN); call(w, LOCK); }), [[2, 1]]);      // button then auto-lock within the gap = one tap
-assert.equal(w.take(() => { call(w, UP); call(w, UP); }).length, 1);      // no buzz
-const ac = () => one(w, AC);      // startup read set the baseline (unplugged); a real change taps
-world.battery = 2; assert.deepEqual([ac(), ac()], [[[2, 1], [2, 1]], []]); world.battery = 1; assert.deepEqual([ac(), ac()], [[[2, 1]], []]); world.battery = 1;
-const act = id => { const p = { toString: () => "<Provider: 0x1>", call: () => true, elementIdentifier: () => id }; return { call: () => true, elementViewProvider: () => p }; };
-const box = { vc: null, elementViewController: () => box.vc }, put = vc => w.take(() => { w.hooks[HOLD](box, () => { box.vc = vc; }, vc); w.wait(1); });
-const song = act("NowPlaying"), lock = act("systemApertureElementIdentifierLock"); assert.deepEqual([put(song), put(song), put(act("Timer")), put(null), put(null), put(lock), put(null)], [[[1, 1]], [], [], [[1, 0.6]], [], [], []]);
-w.values.island = false; assert.deepEqual([put(song), put(null)], [[], []]);
-for (const key of ["pages", "volume", "charger", "lock"]) w.values[key] = false; world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), ac(), one(w, LOCKBTN)], [[], [], [], []]); world.battery = 1;
-w = start({ extra: 0 }); world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), ac()], [[], []]); world.battery = 1; w = start(); w.flip(false); world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, DOWN), ac(), one(w, LOCK), put(song)], [[], [], [], [], []]); box.vc = null; world.battery = 1;
-w = start({ double: false }); w.values.extra = 90; w.change(); assert.deepEqual(w.take(() => w.wait(2)), [[1, 0.9]]); w.change(); assert.equal(w.take(() => w.wait(3)).length, 3);      // its slider plays only the new tap
 assert(!w.logs.some(l => /failed/.test(l)), w.logs.join("\n"));
 console.log("haptic boost: all passed");

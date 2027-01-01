@@ -16,12 +16,12 @@
   {
    "id": "trustcache.hapticboost",
    "name": "Haptic Boost",
-   "version": "0.6.0",
+   "version": "0.7.0",
    "author": "Trustcache",
-   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island, the charger and locking.",
+   "description": "Makes SpringBoard's haptics as strong as the motor allows, for phones with a weak motor. Soft, medium and hard each have their own strength, all played on the strongest motor setting.",
    "section": "System",
-   "file": "packages/trustcache.hapticboost-0.6.0.json",
-   "sha256": "b169dda15718db05a0e499cd0cdace98c4d21eff09afbd9142f48fa16f424fbd",
+   "file": "packages/trustcache.hapticboost-0.7.0.json",
+   "sha256": "d9ace9f1c4f53559c9024d7565fcfb77f0aa31ae273e7d846c6c64c5da7ccbe5",
    "icon": "icons/trustcache.hapticboost.png"
   },
   {

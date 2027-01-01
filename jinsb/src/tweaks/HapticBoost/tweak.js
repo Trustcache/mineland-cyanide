@@ -1,13 +1,13 @@
 // Haptic Boost for jinsb, iOS 27, by Trustcache.
 //
-// Makes the haptics of SpringBoard easier to feel, for a phone with a weaker motor, without making them all the same.
-// Every kind keeps a place of its own: tick < light < medium < heavy, and heavy also gets a second pulse. Nothing goes
-// above the strength iOS allows. A slider at 0 makes that kind silent.
+// Makes the haptics of SpringBoard as strong as the motor allows, for a phone with a weak motor. Every tap plays on the
+// heavy (strongest) motor setting; a slider per kind (light/soft, medium, heavy/hard, ticks) sets how hard, and heavy can
+// fire a second pulse to feel even stronger. Turn sliders to 100 for the hardest hit, or down to tell the kinds apart. 0 is silent.
 //
 // Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.
 // All of them play through one method of UIFeedbackGenerator, which is hooked here as well.
 
-const VERSION = "0.6.0";
+const VERSION = "0.7.0";
 const SECOND = 0.07;                         // seconds from a heavy tap to its second pulse
 const LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid
 const KIND = ["light", "medium", "heavy", "light", "medium"];
@@ -15,11 +15,9 @@ const KIND = ["light", "medium", "heavy", "light", "medium"];
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const percent = key => Math.min(100, Math.max(0, Number(pref(key)) || 0)) / 100;
 
-// The strengths of the kinds. A weaker kind stays at least a fifth below the next one, whatever the sliders say.
+// Each kind's strength is its own slider, independent, so any of them can be turned all the way up.
 function strengths() {
-  const medium = percent("medium"), below = (key, next) => next > 0 ? Math.min(percent(key), next * 0.8) : percent(key);
-  const light = below("light", medium), tick = below("tick", light);
-  return { heavy: percent("heavy"), medium, light, tick };
+  return { heavy: percent("heavy"), medium: percent("medium"), light: percent("light"), tick: percent("tick") };
 }
 
 let taps = null;                             // our own generators: { soft, strong }
@@ -28,14 +26,14 @@ function tap(generator, intensity) {
   ours = true;
   try { generator.call("impactOccurredWithIntensity:", intensity); } finally { ours = false; }
 }
-// `intensity` is what the app or iOS asked for. Half of it is kept, so gentler ones stay gentler.
+// Always the heavy motor at the kind's full slider value, so every tap is as strong as it is set. The app's requested
+// intensity is ignored on purpose: this is about making a weak motor hit hard.
 function play(kind, intensity) {
   if (!taps) return false;
-  const amount = strengths()[kind] * (0.5 + 0.5 * Math.min(1, Math.max(0, intensity)));
+  const amount = strengths()[kind];
   if (!(amount > 0)) return true;             // silent
-  const generator = kind === "heavy" || kind === "medium" ? taps.strong : taps.soft;
-  tap(generator, amount);
-  if (kind === "heavy" && pref("double")) after(SECOND, () => tap(generator, amount));
+  tap(taps.strong, amount);
+  if (kind === "heavy" && pref("double")) after(SECOND, () => tap(taps.strong, amount));
   return true;
 }
 
@@ -117,64 +115,11 @@ function any(self, orig, feedback) {
 const PLAY = ["_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:", "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"];
 const central = PLAY.filter(sel => listen("UIFeedbackGenerator", sel, any)).length;
 
-// ---- new taps, where iOS has none ----
-// Each has a switch, and one slider sets how strong they are. `gap` keeps a burst of calls from becoming a buzz.
-const last = {};
-function extra(key, share, strong, gap = 80) {
-  if (!on || !taps || !pref(key)) return false;
-  const now = Date.now(), amount = percent("extra") * share;
-  if (now - (last[key] || 0) < gap) return false;
-  last[key] = now; note("new tap: " + key);
-  if (amount > 0) tap(strong ? taps.strong : taps.soft, amount);
-  return amount > 0;
-}
-const quietly = (what, fn) => { try { return fn(); } catch (e) { note(what + " failed: " + e); return null; } };
-
-// The Home Screen and folders with more than one page. iOS changes the page when it is half way in.
-listen("SBFolderController", "folderView:currentPageIndexDidChange:", (self, orig) => { orig(); extra("pages", 0.85, false); });
-// Every step, also while a button is held.
-for (const sel of ["increaseVolume", "decreaseVolume"]) listen("SBVolumeControl", sel, (self, orig) => { orig(); extra("volume", 0.55, true, 120); });   // one firm tick per press, not a buzz while held
-
-// Not for what has a tap of its own (Face ID, Siri, Silent Mode, the flashlight), nor for the dot of the camera.
-const OWN = /IdentifierLock|SBLock|AssistantIsland|Ringer|RecordingIndicator|Flashlight/;
-function nameOf(controller) {
-  const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
-  return String(provider) + (has(provider, "elementIdentifier") ? " " + provider.elementIdentifier() : "");
-}
-listen("SBSystemApertureContainerView", "setElementViewController:", (self, orig, next) => {
-  const before = on && pref("island") ? quietly("the island", () => self.elementViewController()) : null;
-  orig();
-  if (!on || !pref("island") || !!before === !!next) return;
-  quietly("the island", () => { if (!OWN.test(nameOf(next || before))) extra("island", next ? 1 : 0.6, false, 500); });
-});
-
-// Charger: iOS calls ACPowerChanged when power is connected or removed; the battery state says which way.
-let plugged = null;
-function charging() {
-  const device = cls("UIDevice").currentDevice();
-  try { if (!device.isBatteryMonitoringEnabled()) device.setBatteryMonitoringEnabled_(true); } catch (e) {}
-  return Number(device.batteryState()) > 1;             // 1 unplugged, 2 charging, 3 full
-}
-listen("SBUIController", "ACPowerChanged", (self, orig) => {
-  orig();
-  if (!on || !pref("charger")) return;
-  let now; try { now = charging(); } catch (e) { note("charger failed: " + e); return; }
-  const was = plugged; plugged = now;
-  if (was === null || was === now) return;
-  if (extra("charger", 1, true, 300) && now) after(0.14, () => { if (on) tap(taps.strong, percent("extra")); });
-});
-// Locking the phone: on the side-button press itself, and on auto-lock when the screen times out. The 300 ms gap keeps
-// a button press that then locks from tapping twice.
-listen("SBLockHardwareButtonActions", "performSinglePressAction", (self, orig) => { orig(); extra("lock", 1, true, 300); });
-listen("SBLockScreenManager", "lockUIFromSource:withOptions:completion:", (self, orig) => { orig(); extra("lock", 1, true, 300); });
-
 // ---- settings ----
-let round = 0, strength = null;
+let round = 0;
 function sample() {
   if (!on || !taps || !pref("sample")) return;
   const mine = ++round;                      // only the last change counts while a slider moves
-  const before = strength; strength = percent("extra");
-  if (before !== null && before !== strength) return after(0.4, () => { if (mine === round && on && strength > 0) tap(taps.soft, strength); });
   ["light", "medium", "heavy"].forEach((kind, i) => after(0.4 + i * 0.6, () => { if (mine === round && on) play(kind, 1); }));
 }
 onPrefs(sample);
@@ -182,11 +127,10 @@ onSwitch(value => { on = !!value; round++; sample(); });
 
 after(1, () => {
   const make = style => cls(IMPACT).alloc().initWithStyle_(style);
-  taps = { soft: make(MEDIUM), strong: make(HEAVY) };
+  taps = { strong: make(HEAVY) };
   log("Haptic Boost", VERSION, "ready on", device.model, device.system + ",", placed.length, "hooks" + (refused.length ? ", not on this iOS: " + refused.join(", ") : ""));
   if (pref("details") || !central) for (const name of ["UIFeedbackGenerator", "_UIFeedback", "_UIFeedbackEngine"]) {
     const c = cls(name); log(name + ":", has(c, "_shortMethodDescription") ? String(c.call("_shortMethodDescription")).slice(0, 6000) : "not found");
   }
-  try { plugged = charging(); } catch (e) {}
   sample();
 });
