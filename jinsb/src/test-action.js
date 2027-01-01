@@ -27,10 +27,12 @@ function start(o = {}) {
     const up = () => { let ran = 0; hooks["SBActionHardwareButton performActionsForButtonUp:"](self, () => ran++, null); return ran; };
     const longPress = () => { let ran = 0; hooks["SBActionHardwareButton performActionsForButtonLongPress:"](self, () => ran++, null); return ran; };
     return { logs, world, flip: v => flip(v), wait: () => { while (timers.length) timers.shift()(); },
-        single: up, press: up, hold: () => { longPress(); return up(); } };
+        single: up, press: up, hold: () => { longPress(); return up(); },
+        shouldStart: id => hooks["SBHardwareButtonCoordinator buttonShouldStart:"](self, () => 1, id) };
 }
 // one press, AirPods connected -> switch ANC, iOS action skipped
-let w = start({ current: NC }); assert.equal(w.single(), 0); w.wait(); assert.equal(w.world.anc, CLEAR); assert.equal(w.world.shots, 0);
+let w = start({ current: NC }); assert.equal(w.single(), 1); w.wait(); assert.equal(w.world.anc, CLEAR); assert.equal(w.world.shots, 0);
+assert.equal(w.shouldStart("Action"), 0); assert.equal(w.shouldStart("Volume"), 1); w.flip(false); assert.equal(w.shouldStart("Action"), 1); w.flip(true);   // iOS's own action is inhibited only for the Action button while on
 w = start({ current: CLEAR }); w.single(); w.wait(); assert.equal(w.world.anc, NC);
 // one press, no AirPods -> the one-press action (Screenshot by default)
 w = start({ noPods: true }); w.single(); w.wait(); assert.equal(w.world.shots, 1); assert.equal(w.world.anc, null);
