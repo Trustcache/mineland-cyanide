@@ -27,13 +27,13 @@
   {
    "id": "trustcache.liquidisland",
    "name": "i-shaped",
-   "version": "2.6.1",
+   "version": "2.7.0",
    "author": "34306, Duy Tran Khanh, Trustcache",
    "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with Apple's Liquid Glass behind everything the Dynamic Island shows. Remove i-shaped in Cyanide and respring before the first use.",
    "section": "Dynamic Island",
    "only": "bar",
-   "file": "packages/trustcache.liquidisland-2.6.1.json",
-   "sha256": "38306de2767d65d4e1be68bbbe2e84d000f7ba391adfa83d8131d56554e48880",
+   "file": "packages/trustcache.liquidisland-2.7.0.json",
+   "sha256": "8daf94bf5bf076eb7bbab9184483931a972fbb3b927291493c0a07b2c280a64a",
    "icon": "icons/trustcache.liquidisland.png"
   }
  ],

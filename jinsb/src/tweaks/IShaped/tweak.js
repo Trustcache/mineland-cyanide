@@ -7,14 +7,14 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.6.1", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.7.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
   opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
-    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), three: !!pref("three"), away: !!pref("away") };
+    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), three: !!pref("three"), shadow: !!pref("shadow"), darken: !!pref("darken"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 
@@ -141,6 +141,22 @@ function filter(light = 1) {
   return clearers[light];
 }
 const filters = (use, light = 1) => use && filter(light) ? [filter(light)] : null;
+// For dark icons on a light background: the content is scaled down to a fifth, so white turns near-black and stays legible.
+// The alpha is kept, so soft edges stay soft. It only goes on when iOS reports a light background (level 2).
+let darkener;
+function darken() {
+  if (darkener !== undefined) return darkener;
+  darkener = null;
+  const value = cls("NSValue"), kind = cls("CAFilter");
+  if (has(value, "valueWithCAColorMatrix:") && kind) {
+    const made = kind.filterWithType_("colorMatrix");
+    made.setValue_forKey_(value.valueWithCAColorMatrix_([0.15, 0, 0, 0, 0, 0, 0.15, 0, 0, 0, 0, 0, 0.15, 0, 0, 0, 0, 0, 1, 0]), "inputColorMatrix");
+    darkener = made;
+  }
+  return darkener;
+}
+const LIGHT = "sampledBackgroundLuminanceLevel";
+function lightBehind(container) { return has(container, LIGHT) && Number(container.call(LIGHT)) === 2; }
 // Unlocking shows the face and then a soft glowing orb. Both are in one Core Animation package, and the filter breaks the
 // orb up. On iOS 27.0.1 the layers are called "face-rounder.png", a picture with a black background, and "circle" with
 // the orb in it. So only the layer of the face gets the filter, and a lighter one.
@@ -212,7 +228,18 @@ function activity(controller) {
 }
 function content(container) {
   const view = container.valueForKey_("rotatingContentView");
-  if (view) view.layer().setFilters_(filters(on && !clean));
+  if (view) {
+    const layer = view.layer();
+    if (on && opt.shadow) {                               // a soft shadow, like Apple's buttons on the Lock Screen
+      layer.setShadowColor_(Color.colorWithWhite_alpha_(0, 1).CGColor());
+      layer.setShadowOpacity_(0.55);
+      layer.setShadowRadius_(3.5);
+      layer.setShadowOffset_([0, 1]);
+      layer.setMasksToBounds_(false);
+    } else layer.setShadowOpacity_(0);
+    const dark = on && opt.darken && lightBehind(container) && darken();
+    layer.setFilters_(dark ? [dark] : filters(on && !clean));
+  }
   for (const key of ["blobEnablingBlackFillView", "contentBorderView"]) {
     const black = container.valueForKey_(key);
     if (black) setHidden(black, on);
@@ -282,7 +309,7 @@ function show(container, back, full) {
 function remove(container, which) { const old = container.viewWithTag_(which); if (old) old.removeFromSuperview(); }
 
 // iOS repeats itself a lot, so an island that is right already costs five messages.
-let notes = 0, open = null, quiet = false, covered = false;
+let notes = 0, open = null, quiet = false, covered = false, toldLuma = 0, lumaLevel = false;
 const bubbles = [];                                      // the islands that have or need glass
 const remember = container => { if (!bubbles.some(other => other.isEqual_(container))) bubbles.push(container); };
 // While Search or Siri is open, and until its black pill has faded away, there is no glass.
@@ -433,6 +460,10 @@ else {
     if (next && !(before && before.isEqual_(next))) attempt("an activity", () => activity(next));
     attempt("a bubble", () => dress(self, true, false));
   });
+  if (hook(CONTAINER, "backgroundLumaView:didTransitionToLevel:", (self, orig, view, level) => {
+    orig();
+    if (on && opt.darken) attempt("the background", () => { if (toldLuma < 4) { toldLuma++; log("background luma level", String(level)); } content(self); });
+  })) lumaLevel = true;
   const searching = followSearch();
   const found = apply();
   log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following," : "NOT following,", searching ? "Search too" : "Search not found");
