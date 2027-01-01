@@ -5,13 +5,13 @@
   {
    "id": "trustcache.clockpull",
    "name": "Clock Pull",
-   "version": "0.3.0",
+   "version": "0.3.1",
    "author": "Trustcache",
    "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files — a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
    "section": "System",
    "only": "bar",
-   "file": "packages/trustcache.clockpull-0.3.0.json",
-   "sha256": "e7e505c055c17272d14600f5d81b027ab19d4b8e46452a40626f7c0b1977cc74"
+   "file": "packages/trustcache.clockpull-0.3.1.json",
+   "sha256": "1ec5b467c88ca1ea78fd9bb1723a2f58b8707931eabdafb5fd7977b88ec49e2a"
   },
   {
    "id": "trustcache.hapticboost",

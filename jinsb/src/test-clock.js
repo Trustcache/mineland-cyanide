@@ -39,10 +39,6 @@ w.pull(false); assert.equal(w.subs.length, 1);                                  
 w = start({ prefs: { fallback: true }, noWindow: true }); w.pull(); assert.equal(w.subs.length, 0); assert(!w.logs.some(l => /failed/.test(l)));
 // a build without the morph code says so, and the switch still flips (harmless)
 w = start({ noMorph: true }); assert.match(w.logs.join("\n"), /morph code NOT present/);
-// self-driving the morph: the position hook returns its frame and drives the morph while a label exists
-w = start(); assert.deepEqual(w.pos(0.4), [0, 0, 1, 1]); assert(w.drove() >= 1); assert(w.logs.some(l => /driving it, progress/.test(l)));
-w = start({ noLabel: true }); w.pos(0.4); assert.equal(w.drove(), 0);                 // no label yet: nothing driven, no crash
-w = start({ prefs: { drive: false } }); w.pos(0.4); assert.equal(w.drove(), 0);        // drive off: position passes through untouched
 // names on request
 w = start({ prefs: { names: true } }); w.wait(); assert(w.logs.some(l => /NAMES .*_cornerPocketAvailable/.test(l)));
 console.log("clock pull: all passed");

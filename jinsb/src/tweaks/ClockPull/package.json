@@ -1,7 +1,7 @@
 {
   "id": "trustcache.clockpull",
   "name": "Clock Pull",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "author": "Trustcache",
   "section": "System",
   "only": "bar",
@@ -10,12 +10,6 @@
     {
       "key": "real",
       "title": "Apple's Clock Morph",
-      "kind": "switch",
-      "default": true
-    },
-    {
-      "key": "drive",
-      "title": "Drive the Morph (If iOS Won't)",
       "kind": "switch",
       "default": true
     },
@@ -56,10 +50,6 @@
     {
       "kind": "note",
       "title": "Fallback Glass Bubble: use only if Apple's version doesn't run. The Bubble sliders change it."
-    },
-    {
-      "kind": "note",
-      "title": "Drive the Morph: iOS 27.0.1 builds the morph but doesn't animate it, so this moves it as you pull. If the clock jumps or glitches, turn this off (Apple's Clock Morph alone may still work)."
     }
   ]
 }
