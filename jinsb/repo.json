@@ -5,13 +5,13 @@
   {
    "id": "trustcache.clockpull",
    "name": "Clock Pull",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "author": "Trustcache",
-   "description": "Test version. Notification Center starts as a Liquid Glass bubble that grows out of the clock in the status bar. It changes no system files: a respring removes it.",
+   "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files — a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
    "section": "System",
    "only": "bar",
-   "file": "packages/trustcache.clockpull-0.1.0.json",
-   "sha256": "fed7a66491bade2a945883148108265dc90a1ed467c478c2199d5a0257b3e920"
+   "file": "packages/trustcache.clockpull-0.2.0.json",
+   "sha256": "2b8ae2824aa8403c260b6725fdf0cc75d03690a18c74e7e2fcda1b87646d82fa"
   },
   {
    "id": "trustcache.hapticboost",
@@ -27,13 +27,13 @@
   {
    "id": "trustcache.liquidisland",
    "name": "i-shaped",
-   "version": "2.7.0",
+   "version": "2.7.1",
    "author": "34306, Duy Tran Khanh, Trustcache",
    "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with Apple's Liquid Glass behind everything the Dynamic Island shows. Remove i-shaped in Cyanide and respring before the first use.",
    "section": "Dynamic Island",
    "only": "bar",
-   "file": "packages/trustcache.liquidisland-2.7.0.json",
-   "sha256": "8daf94bf5bf076eb7bbab9184483931a972fbb3b927291493c0a07b2c280a64a",
+   "file": "packages/trustcache.liquidisland-2.7.1.json",
+   "sha256": "5ec986664eaeb63305c059d879cc795ebe89dbc6e6e816d011fd5d82bac371e0",
    "icon": "icons/trustcache.liquidisland.png"
   }
  ],

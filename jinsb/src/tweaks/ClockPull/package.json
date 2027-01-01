@@ -1,15 +1,18 @@
 {
   "id": "trustcache.clockpull",
   "name": "Clock Pull",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Trustcache",
   "section": "System",
   "only": "bar",
-  "description": "Test version. Notification Center starts as a Liquid Glass bubble that grows out of the clock in the status bar. It changes no system files: a respring removes it.",
+  "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files \u2014 a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
   "prefs": [
-    { "key": "time", "title": "Length (Seconds)", "kind": "slider", "default": 0.5, "min": 0.2, "max": 1.2, "step": 0.1 },
-    { "key": "glassiness", "title": "Glassiness (%)", "kind": "slider", "default": 90, "min": 0, "max": 100, "step": 5 },
-    { "key": "names", "title": "Write Apple's Names to the Log", "kind": "switch", "default": true },
-    { "kind": "note", "title": "iOS 27 has an unused animation like this one. The names in the log show if it can be switched on." }
+    { "key": "real", "title": "Apple's Clock Morph", "kind": "switch", "default": true },
+    { "key": "fallback", "title": "Fallback Glass Bubble", "kind": "switch", "default": false },
+    { "key": "time", "title": "Bubble Length (Seconds)", "kind": "slider", "default": 0.5, "min": 0.2, "max": 1.2, "step": 0.1 },
+    { "key": "glassiness", "title": "Bubble Glassiness (%)", "kind": "slider", "default": 90, "min": 0, "max": 100, "step": 5 },
+    { "key": "names", "title": "Write Apple's Names to the Log", "kind": "switch", "default": false },
+    { "kind": "note", "title": "Apple's Clock Morph: the real effect, drawn by iOS. If your clock vanishes when you pull Notification Center down, turn this off and respring." },
+    { "kind": "note", "title": "Fallback Glass Bubble: use only if Apple's version doesn't run. The Bubble sliders change it." }
   ]
 }

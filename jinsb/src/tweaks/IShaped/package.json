@@ -1,7 +1,7 @@
 {
   "id": "trustcache.liquidisland",
   "name": "i-shaped",
-  "version": "2.7.0",
+  "version": "2.7.1",
   "author": "34306, Duy Tran Khanh, Trustcache",
   "section": "Dynamic Island",
   "only": "bar",
@@ -14,7 +14,7 @@
     { "key": "size", "title": "Extra Size (Points)", "kind": "slider", "default": 3, "min": 0, "max": 8, "step": 0.5 },
     { "key": "outline", "title": "Outline When Glass Is Off", "kind": "switch", "default": true },
     { "key": "shadow", "title": "Shadow Behind Content", "kind": "switch", "default": true },
-    { "key": "darken", "title": "Dark Icons on Light Backgrounds (Experimental)", "kind": "switch", "default": false },
+    { "key": "darken", "title": "Dark Icons on Light Backgrounds", "kind": "switch", "default": true },
     { "key": "three", "title": "iPhone 18 Pro Max Island (3 Activities)", "kind": "switch", "default": false },
     { "key": "below", "title": "Island Below Cameras", "kind": "switch", "default": false },
     { "key": "away", "title": "Hide Island", "kind": "switch", "default": false },
@@ -22,7 +22,7 @@
     { "kind": "note", "title": "Glassiness: 100 is fully clear, 0 is black. It works with and without Liquid Glass." },
     { "kind": "note", "title": "Hide Island: music, timers and calls no longer show in the island." },
     { "kind": "note", "title": "Shadow Behind Content: a soft shadow so white icons stay legible on light wallpapers." },
-    { "kind": "note", "title": "Dark Icons: turns the island's content dark when iOS reports a light background. It darkens album art too." },
+    { "kind": "note", "title": "Dark Icons: automatic \u2014 only darkens when the background is actually light. No extra battery (it reads what iOS already measures). It darkens album art too." },
     { "kind": "note", "title": "iPhone 18 Pro Max Island: shows up to 3 activities at once instead of 2. It starts with the next activity." }
   ]
 }

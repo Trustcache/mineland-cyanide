@@ -1,19 +1,32 @@
-// Clock Pull for jinsb, iOS 27, by Trustcache. Pulling Notification Center down starts a bubble of Liquid Glass on the
-// clock of the status bar, which grows to the whole screen and melts away.
+// Clock Pull for jinsb, iOS 27, by Trustcache. Notification Center grows out of the status-bar clock.
 //
-// It is started once per pull and then played by iOS, so nothing runs for every frame. Nothing is written to the system.
+// iOS 27 already has this whole effect built in (Apple called it CornerPocket and shipped it switched off). The switch is
+// a method, _cornerPocketAvailable, that returns NO. This turns it to YES, so iOS draws its own clock morph when you pull
+// Notification Center down. Nothing is written to any system file: a respring undoes everything.
 //
-// iOS 27 has an animation of Apple's own for this that is never used (SBCoverSheetSlidingViewController has a
-// "clockMorphLabel"). What its methods are called is not known, so this version also writes their names to the log.
+// If Apple's version does not run on this build, a plain glass bubble that grows from the clock can be used instead.
 
-const VERSION = "0.1.0", MANAGER = "SBCoverSheetPresentationManager", SLIDER = "SBCoverSheetSlidingViewController";
+const VERSION = "0.2.0", MANAGER = "SBCoverSheetPresentationManager", SLIDER = "SBCoverSheetSlidingViewController";
 const Glass = cls("UIGlassEffect"), View = cls("UIView"), Color = cls("UIColor");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const number = (key, lo, hi) => Math.min(hi, Math.max(lo, Number(pref(key)) || 0));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 let on = true;
 
-// ---- where the clock is ----
+// ---- Apple's own clock morph ----
+let avail = null, madeSeen = false, moveSeen = false, hasMorph = false;
+function wantReal() { return on && !!pref("real"); }
+function setupReal() {
+  if (!cls(MANAGER)) return log("no cover sheet manager on this iOS");
+  avail = always(MANAGER, "_cornerPocketAvailable", 1);            // cheap, on every thread, and undone on respring
+  avail(wantReal());
+  // watch iOS build and animate its morph, so the log tells us whether the real path runs
+  hasMorph = hook(SLIDER, "_createClockMorphIfNeeded", (self, orig) => { orig(); if (!madeSeen) { madeSeen = true; log("clock morph: iOS created it"); } });
+  hook(SLIDER, "_updateClockMorphForProgress:velocity:forPresentationValue:", (self, orig) => { orig(); if (!moveSeen) { moveSeen = true; log("clock morph: iOS is animating it"); } });
+  log("Apple clock morph:", avail ? "switched on," : "no switch found,", hasMorph ? "morph code is present" : "morph code NOT present on this iOS");
+}
+
+// ---- the fallback bubble ----
 const W = device.width, H = device.height, GUESS = [31, 26, 46, 24], ROOM = [14, 7], CORNER = 62;
 let clock = null;
 function findClock() {
@@ -25,13 +38,11 @@ function findClock() {
   return null;
 }
 function locate() { const found = attempt("the clock", findClock); if (found) clock = found; return !!found; }
-
-// ---- the bubble ----
 let bubble = null, last = 0;
 function drop(which) { if (which) attempt("the end", () => which.removeFromSuperview()); if (bubble === which) bubble = null; }
 function play(manager) {
   const now = Date.now();
-  if (!Glass || now - last < 250) return;               // iOS can say it twice
+  if (!Glass || now - last < 250) return;
   const window = has(manager, "coverSheetWindow") ? manager.coverSheetWindow() : null;
   if (!window) return log("no window for the bubble");
   last = now;
@@ -58,14 +69,14 @@ function play(manager) {
   after(time + 0.3, () => drop(back));
 }
 
-// ---- when Notification Center is pulled down ----
+// ---- when Notification Center is pulled down (for the fallback only) ----
 let placed = 0;
 if (hook(MANAGER, "coverSheetSlidingViewController:prepareForPresentationTransitionForUserGesture:", (self, orig, slider, gesture) => {
   orig();
-  if (on && gesture) attempt("the bubble", () => play(self));
+  if (on && pref("fallback") && gesture) attempt("the bubble", () => play(self));
 })) placed++;
 
-// ---- Apple's names ----
+// ---- Apple's method names, on request ----
 const WANTED = /morph|clock|pocket|corner|transform|scal|feature|enabled|statusbar|spotlight/i;
 function names(name) {
   const kind = cls(name);
@@ -74,23 +85,10 @@ function names(name) {
   log("NAMES", name + ":", lines.length, "of interest");
   for (let i = 0; i < lines.length; i += 10) log("NAMES", lines.slice(i, i + 10).join(" | ").slice(0, 1500));
 }
-function look() {
-  for (const name of [SLIDER, "SBCoverSheetPrimarySlidingViewController", MANAGER]) attempt(name, () => names(name));
-  attempt("the settings", () => {
-    const kind = cls(MANAGER), manager = has(kind, "sharedInstance") ? kind.sharedInstance() : null;
-    const slider = has(manager, "coverSheetSlidingViewController") ? manager.coverSheetSlidingViewController() : null;
-    if (!slider) return log("NAMES no slider");
-    for (const key of ["dismissalTransformMode", "dismissalSlidingMode", "roundsCorners"]) if (has(slider, key)) log("NAMES", key, "=", String(slider.call(key)));
-    const seen = new Set();
-    for (const [owner, key] of [[slider, "transitionSettings"], [manager, "transitionSettings"], [slider, "lockScreenSettings"], [manager, "lockScreenSettings"]]) {
-      const settings = has(owner, key) ? owner.call(key) : null, type = settings && (/^<?([\w.]+)/.exec(String(settings)) || [])[1];
-      if (type && !seen.has(type)) { seen.add(type); names(type); }
-    }
-  });
-}
 
-onSwitch(value => { on = !!value; if (!on) drop(bubble); else locate(); });
-const found = locate();
-log("Clock Pull", VERSION, "on", device.model, device.system + ":", placed ? "following," : "NOT following,", Glass ? "glass," : "NO glass,", found ? "clock at " + clock.map(Math.round).join(" ") : "clock not found yet");
-if (!found) after(5, () => log("clock", locate() ? "at " + clock.map(Math.round).join(" ") : "not found, so its usual place is used"));
-if (pref("names")) after(2, look);
+onPrefs(() => { if (avail) avail(wantReal()); });
+onSwitch(value => { on = !!value; if (avail) avail(wantReal()); if (!on) drop(bubble); });
+setupReal();
+const found = pref("fallback") ? locate() : true;
+log("Clock Pull", VERSION, "on", device.model, device.system + ":", placed ? "following," : "NOT following,", Glass ? "glass" : "no glass");
+if (pref("names")) after(2, () => { for (const n of [SLIDER, "SBCoverSheetPrimarySlidingViewController", MANAGER]) attempt(n, () => names(n)); });
