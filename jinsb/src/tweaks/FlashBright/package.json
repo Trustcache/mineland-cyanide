@@ -1,7 +1,7 @@
 {
   "id": "trustcache.flashbright",
   "name": "Flash Brightness",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "prefs": [
     {
       "key": "keep",
@@ -13,7 +13,7 @@
       "key": "level",
       "title": "Brightness",
       "kind": "slider",
-      "min": 1,
+      "min": 0.1,
       "max": 100,
       "step": 0.1,
       "default": 100
@@ -36,7 +36,7 @@
     {
       "key": "note",
       "kind": "note",
-      "title": "Brightness turns the torch on at the set level whenever the tweak loads. Focus the Beam is the Pro phones' adjustable beam (setBeamWidth); it needs the light on and only works if your device exposes it — 0 = most focused, 100 = widest. Camera or other apps can take over the torch; re-inject to restore."
+      "title": "Brightness turns the torch on at the set level whenever the tweak loads; drag it right down (0.1%) for the faintest glow — the torch has a hardware floor, so below a point it won't get any dimmer. Focus the Beam is the Pro adjustable beam (setBeamWidth); it needs the light on and only works if your device exposes it. Camera or other apps can take over the torch; re-inject to restore."
     }
   ]
 }

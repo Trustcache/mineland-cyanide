@@ -46,7 +46,8 @@ w.flip(true); assert.equal(w.world.level, 0.6);
 
 // clamps out-of-range
 w = start({ prefs: { level: 250 } }); assert.equal(w.world.level, 1);
-w = start({ prefs: { level: 0 } }); assert.equal(w.world.level, 0.01);
+w = start({ prefs: { level: 0 } }); assert.equal(w.world.level, 0.001);      // clamps up to the 0.1% floor
+w = start({ prefs: { level: 0.1 } }); assert.equal(w.world.level, 0.001);    // dimmest possible glow
 
 // no flashlight hardware -> no crash, nothing set
 w = start({ noHW: true }); assert.equal(w.world.level, null); assert(w.logs.some(l => /no flashlight/.test(l)));

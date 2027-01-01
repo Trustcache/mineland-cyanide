@@ -3,7 +3,7 @@
 // Optional beam focus: the Pro phones' adjustable beam is setBeamWidth:, gated by a gestalt-derived support flag. That flag
 // and the min/max aren't exposed as methods, so we discover the range on-device — beamWidth() after init is the minimum,
 // and we probe upward for the maximum. If nothing above the minimum sticks, the device doesn't expose beam control.
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -15,7 +15,7 @@ function flash() {
   if (!torch) torch = Flash.alloc().init();                 // kept in a module variable so the torch isn't released and snuffed
   return torch;
 }
-function bright() { return clamp(Number(pref("level")), 1, 100) / 100; }   // 0.01 .. 1.00
+function bright() { return clamp(Number(pref("level")), 0.1, 100) / 100; }   // 0.001 .. 1.00 (0.1% lets the torch glow as faintly as the hardware allows)
 function setBright(level) {
   const t = flash(); if (!t) return false;
   return attempt("the flashlight", () => t.setFlashlightLevel_withError_(level, 0)) !== false;
