@@ -3,6 +3,17 @@
  "description": "Tweaks for jinsb, iOS 27.",
  "packages": [
   {
+   "id": "trustcache.clockpull",
+   "name": "Clock Pull",
+   "version": "0.1.0",
+   "author": "Trustcache",
+   "description": "Test version. Notification Center starts as a Liquid Glass bubble that grows out of the clock in the status bar. It changes no system files: a respring removes it.",
+   "section": "System",
+   "only": "bar",
+   "file": "packages/trustcache.clockpull-0.1.0.json",
+   "sha256": "fed7a66491bade2a945883148108265dc90a1ed467c478c2199d5a0257b3e920"
+  },
+  {
    "id": "trustcache.hapticboost",
    "name": "Haptic Boost",
    "version": "0.4.0",
