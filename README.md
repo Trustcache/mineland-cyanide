@@ -47,8 +47,9 @@ The folder `jinsb` is a source for [jinsb](https://github.com/34306/jinsb), not 
 https://raw.githubusercontent.com/Trustcache/mineland-cyanide/main/jinsb
 ```
 
-**Liquid Island** puts Apple's Liquid Glass behind what the Dynamic Island shows. It goes with i-shaped, which opens the
-gap between the cameras.
+**i-shaped** is the same "i" look as above without Cyanide, with Apple's Liquid Glass behind what the Dynamic Island
+shows, and settings that change at once. Use only one of the two: remove i-shaped in Cyanide and respring first. The "i"
+stays until the next respring even when iOS closes jinsb; the glass needs jinsb to be open in the background.
 
 **Haptic Boost** makes SpringBoard's haptics stronger for phones with a weaker motor, and keeps light, medium and
 heavy different. The script and its settings are in `jinsb/src`; `make_source.py` of jinsb builds the rest.
