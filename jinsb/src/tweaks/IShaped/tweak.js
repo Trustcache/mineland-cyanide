@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.4.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.5.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -57,7 +57,7 @@ function place(pixel) {
   pixel.setPosition_(SPOT);
   if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(1042);
   pixel.setOpacity_(1);
-  pixel.setHidden_(!!open);
+  pixel.setHidden_(covered);
   if (pixels.some(other => other.isEqual_(pixel))) return;
   pixels.push(pixel);
   whenGone(pixel, "setHidden:", 0);
@@ -261,7 +261,7 @@ function show(container, back, full) {
 function remove(container, which) { const old = container.viewWithTag_(which); if (old) old.removeFromSuperview(); }
 
 // iOS repeats itself a lot, so an island that is right already costs five messages.
-let notes = 0, open = null, quiet = false;
+let notes = 0, open = null, quiet = false, covered = false;
 const bubbles = [];                                      // the islands that have or need glass
 const remember = container => { if (!bubbles.some(other => other.isEqual_(container))) bubbles.push(container); };
 // While Search or Siri is open, and until its black pill has faded away, there is no glass.
@@ -297,22 +297,35 @@ function dress(container, animated, again) {
 // They grow out of a black pill and shrink back into it. iOS leaves that on the screen for 0.7 s more, because its own
 // black pill is meant to be there, and only then hides the window. Here the window fades as soon as that wait begins, by
 // the same method. Opening it again makes the window visible, as always.
-// The pill of Search is as big as the cameras and leaves a thin edge around them. The one that the display draws covers
-// it, so that one is back (our pixel is hidden) while Search is open.
+// iOS says "open" as soon as a finger moves down a little. So the window fades in over the "i", instead of being a black
+// pill at once. The pill of Search is as big as the cameras and leaves a thin edge around them when it comes back. The one
+// that the display draws covers it, so that one is there (our pixel is hidden) once Search is really open.
 const STAGE = "SBAssistantIslandStageController", CLOSED = "_updateResidentInactive", WINDOW = "_setHostWindowAlpha:";
 let turn = 0;
 function searchOpens(stage) {
   const before = !!open;
-  open = stage; quiet = false; turn++;
-  if (before) return;
-  for (const pixel of pixels) attempt("a pixel", () => pixel.setHidden_(true));
+  open = stage; quiet = false;
+  if (before) return;                                     // iOS repeats it, which must not start the wait again
+  settle(stage, ++turn);
   for (const container of bubbles) attempt("a bubble", () => dress(container, false, false));       // at once: no fade over the pill
+}
+function cover(value) {
+  if (covered === value) return;
+  covered = value;
+  for (const pixel of pixels) attempt("a pixel", () => pixel.setHidden_(value));
+}
+function settle(stage, mine) {
+  after(0.5, () => {
+    if (mine !== turn || !open || !on) return;
+    if (has(stage, "activeGesture") && stage.activeGesture()) return settle(stage, mine);      // the finger is still down
+    cover(true);
+  });
 }
 function searchCloses() {
   if (!open) return;
   open = null; quiet = true;
   const mine = ++turn;
-  for (const pixel of pixels) attempt("a pixel", () => pixel.setHidden_(false));
+  cover(false);
   after(0.3, () => { if (mine !== turn) return; quiet = false; if (on) for (const container of bubbles) attempt("a bubble", () => reveal(container)); });
 }
 // For an activity that was there all the time. Most come back by themselves, with the animation of dress(). This runs
@@ -329,11 +342,12 @@ function reveal(container) {
   for (const view of [back, opt.frost > 0 ? container.viewWithTag_(FROST) : null]) if (view) view.layer().addAnimation_forKey_(fade, "ishaped.fade");
   show(container, back, true);
 }
-function fadeWindow(stage) {
+function fadeWindow(stage, to) {
   if (!opt.look || !has(stage, WINDOW)) return;
+  if (to) stage.call(WINDOW, 0);
   View.beginAnimations_context_(null, null);
   View.setAnimationDuration_(0.15);
-  attempt("Search", () => stage.call(WINDOW, 0));
+  attempt("Search", () => stage.call(WINDOW, to));
   View.commitAnimations();
 }
 function followSearch() {
@@ -342,12 +356,14 @@ function followSearch() {
   const usable = self => { const scene = self.invalidated() ? null : self.scene(); return !!scene && !!scene.isValid(); };
   hook(STAGE, "invalidate", (self, orig) => { orig(); if (on && open) attempt("Search", () => { if (open.isEqual_(self)) searchCloses(); }); });
   return hook(STAGE, CLOSED, (self, orig) => {             // every change comes by here, also when it opens
-    if (on) attempt("Search", () => { if (usable(self) && !self.isResidentInactive()) searchOpens(self); });
+    let opens = false;
+    if (on) attempt("Search", () => { if (usable(self) && !self.isResidentInactive()) { opens = !open; searchOpens(self); } });
     orig();
     if (on) attempt("Search", () => {
+      if (opens) return fadeWindow(self, 1);
       if (!usable(self) || !self.isResidentInactive()) return;
       if (open && open.isEqual_(self)) searchCloses();
-      fadeWindow(self);
+      fadeWindow(self, 0);
     });
   });
 }
@@ -355,7 +371,7 @@ function followSearch() {
 // ---- everything ----
 function apply() {
   read();
-  if (!on) { open = null; quiet = false; turn++; }
+  if (!on) { open = null; quiet = covered = false; turn++; }
   const found = parts(), containers = views(CONTAINER);
   shape(found);
   for (const layer of faces) attempt("the face", () => layer.setFilters_(filters(on && clean, 2)));
