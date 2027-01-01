@@ -12,6 +12,18 @@
    "file": "packages/trustcache.hapticboost-0.3.0.json",
    "sha256": "9d54521d0d0d602d9eb39bc4f0426d28d844a7e2c5a61a57e075953656674ea9",
    "icon": "icons/trustcache.hapticboost.png"
+  },
+  {
+   "id": "trustcache.liquidisland",
+   "name": "Liquid Island",
+   "version": "0.1.0",
+   "author": "Trustcache",
+   "description": "Apple's Liquid Glass behind everything the Dynamic Island shows. Made to go with i-shaped for Cyanide.",
+   "section": "Dynamic Island",
+   "only": "bar",
+   "file": "packages/trustcache.liquidisland-0.1.0.json",
+   "sha256": "a9684613b1361c6007070ba3b38de145971db04c1b0fdd69fe33194e1f262d7c",
+   "icon": "icons/trustcache.liquidisland.png"
   }
  ],
  "icon": "icon.png"
