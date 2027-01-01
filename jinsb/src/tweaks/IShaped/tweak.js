@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.3.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.4.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), ghost: !!pref("ghost"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -51,12 +51,15 @@ function pills(owner, keys) {
 }
 function ownPill(host) {
   const old = host.valueForKey_(KEY), want = on && opt.look;
+  // At 1 % the pixel has the colour of what is behind it. At 0 iOS would leave it out.
+  if (want && old) old.setOpacity_(opt.ghost ? 0.01 : 1);
   if (want === !!old) return;
   if (old) { old.removeFromSuperlayer(); host.setValue_forKey_(null, KEY); return; }
   const pill = Layer.layer();
   pill.setRenderMode_(MODE);
   pill.setBounds_([0, 0, PIXEL, PIXEL]);
   pill.setPosition_(SPOT);
+  if (opt.ghost) pill.setOpacity_(0.01);
   host.addSublayer_(pill);
   host.setValue_forKey_(pill, KEY);
 }
