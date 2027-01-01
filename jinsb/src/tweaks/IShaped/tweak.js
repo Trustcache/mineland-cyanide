@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.7.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.8.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -123,20 +123,28 @@ else log("no", SHADOW, "so everything in the island gets the colour filter");
 // black one, so these get a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
 // opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
 // 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
-const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight|SBLock|FaceID/i;
-let clearer;
-function filter() {
-  if (clearer !== undefined) return clearer;
-  clearer = null;
+const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i, LOCK = /SBLock/, FACE = "LAUISecureFaceIDView";
+const clearers = {};
+function filter(light = 1) {
+  if (clearers[light] !== undefined) return clearers[light];
+  clearers[light] = null;
   const value = cls("NSValue"), kind = cls("CAFilter");
   if (has(value, "valueWithCAColorMatrix:") && kind) {
     const made = kind.filterWithType_("colorMatrix");
-    made.setValue_forKey_(value.valueWithCAColorMatrix_([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 3.5, -3.5]), "inputColorMatrix");
-    clearer = made;
+    made.setValue_forKey_(value.valueWithCAColorMatrix_([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, light, light, light, 3.5 * light, -3.5 * light]), "inputColorMatrix");
+    clearers[light] = made;
   } else log("no colour filter");
-  return clearer;
+  return clearers[light];
 }
-const filters = use => use && filter() ? [filter()] : null;
+const filters = (use, light = 1) => use && filter(light) ? [filter(light)] : null;
+// Unlocking shows the face, which has a black square of its own, and then a soft glowing orb, which has none and breaks
+// up under the filter. So only the face gets it, and a lighter one.
+let faces = 0;
+function face() {
+  const list = views(FACE);
+  for (const view of list) view.layer().setFilters_(filters(on && clean, 2));
+  if (list.length && !faces++) log("Face ID:", list.length, FACE);
+}
 const known = [];
 function activity(controller) {
   if (!controller || !clean) return;
@@ -147,7 +155,11 @@ function activity(controller) {
     for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) names.push(String(thing.call(key)));
   const name = [...new Set(names)].join(" ") || "something without a name", dark = BLACK.test(name);
   if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, dark ? "(black to clear)" : ""); }
-  if (dark) controller.view().layer().setFilters_(filters(on));
+  if (LOCK.test(name)) {
+    controller.view().layer().setFilters_(null);
+    face();
+    after(0.15, () => attempt("the face", face));        // it may be made a moment later
+  } else if (dark) controller.view().layer().setFilters_(filters(on));
 }
 function content(container) {
   const view = container.valueForKey_("rotatingContentView");
@@ -225,6 +237,7 @@ function apply() {
   read();
   const found = parts(), containers = views(CONTAINER);
   shape(found);
+  attempt("the face", face);
   for (const container of containers) attempt("a bubble", () => {
     content(container);
     activity(container.elementViewController());
