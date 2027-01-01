@@ -16,12 +16,12 @@
   {
    "id": "trustcache.hapticboost",
    "name": "Haptic Boost",
-   "version": "0.4.0",
+   "version": "0.5.0",
    "author": "Trustcache",
-   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island and the charger.",
+   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island, the charger and locking.",
    "section": "System",
-   "file": "packages/trustcache.hapticboost-0.4.0.json",
-   "sha256": "299d630a0ef91b063d64644f65267026488067fa353916a0c1f28a21dea125a8",
+   "file": "packages/trustcache.hapticboost-0.5.0.json",
+   "sha256": "cb53a937633d4ebb05971e14d9c6afbe6f425ad9341d1aac238add7558572280",
    "icon": "icons/trustcache.hapticboost.png"
   },
   {

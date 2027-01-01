@@ -7,7 +7,7 @@
 // Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.
 // All of them play through one method of UIFeedbackGenerator, which is hooked here as well.
 
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const SECOND = 0.07;                         // seconds from a heavy tap to its second pulse
 const LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid
 const KIND = ["light", "medium", "heavy", "light", "medium"];
@@ -131,9 +131,9 @@ function extra(key, share, strong, gap = 80) {
 const quietly = (what, fn) => { try { return fn(); } catch (e) { note(what + " failed: " + e); return null; } };
 
 // The Home Screen and folders with more than one page. iOS changes the page when it is half way in.
-listen("SBFolderController", "folderView:currentPageIndexDidChange:", (self, orig) => { orig(); extra("pages", 0.7, false); });
+listen("SBFolderController", "folderView:currentPageIndexDidChange:", (self, orig) => { orig(); extra("pages", 0.85, false); });
 // Every step, also while a button is held.
-for (const sel of ["increaseVolume", "decreaseVolume"]) listen("SBVolumeControl", sel, (self, orig) => { orig(); extra("volume", 0.8, false, 40); });
+for (const sel of ["increaseVolume", "decreaseVolume"]) listen("SBVolumeControl", sel, (self, orig) => { orig(); extra("volume", 1, true, 40); });
 
 // Not for what has a tap of its own (Face ID, Siri, Silent Mode, the flashlight), nor for the dot of the camera.
 const OWN = /IdentifierLock|SBLock|AssistantIsland|Ringer|RecordingIndicator|Flashlight/;
@@ -148,22 +148,23 @@ listen("SBSystemApertureContainerView", "setElementViewController:", (self, orig
   quietly("the island", () => { if (!OWN.test(nameOf(next || before))) extra("island", next ? 1 : 0.6, false, 500); });
 });
 
-// iOS reports the battery often, so only a change counts. Wireless charging is the same.
+// Charger: iOS calls ACPowerChanged when power is connected or removed; the battery state says which way.
 let plugged = null;
-listen("SBUIController", "updateBatteryState:", (self, orig, state) => {
-  orig();
-  const now = state && state.ExternalConnected;
-  if (now === undefined || now === null) return;
-  const was = plugged; plugged = !!Number(now);
-  if (was === null || was === plugged) return;
-  if (extra("charger", 1, true, 300) && plugged) after(0.14, () => { if (on) tap(taps.strong, percent("extra")); });
-});
-function chargingNow() {
+function charging() {
   const device = cls("UIDevice").currentDevice();
-  if (!device.isBatteryMonitoringEnabled()) device.setBatteryMonitoringEnabled_(true);
-  const state = Number(device.batteryState());      // 1 unplugged, 2 charging, 3 full
-  if (plugged === null && state > 0) plugged = state > 1;
+  try { if (!device.isBatteryMonitoringEnabled()) device.setBatteryMonitoringEnabled_(true); } catch (e) {}
+  return Number(device.batteryState()) > 1;             // 1 unplugged, 2 charging, 3 full
 }
+listen("SBUIController", "ACPowerChanged", (self, orig) => {
+  orig();
+  if (!on || !pref("charger")) return;
+  let now; try { now = charging(); } catch (e) { note("charger failed: " + e); return; }
+  const was = plugged; plugged = now;
+  if (was === null || was === now) return;
+  if (extra("charger", 1, true, 300) && now) after(0.14, () => { if (on) tap(taps.strong, percent("extra")); });
+});
+// Locking the phone.
+listen("SBLockScreenManager", "lockUIFromSource:withOptions:completion:", (self, orig) => { orig(); extra("lock", 1, true, 300); });
 
 // ---- settings ----
 let round = 0, strength = null;
@@ -184,6 +185,6 @@ after(1, () => {
   if (pref("details") || !central) for (const name of ["UIFeedbackGenerator", "_UIFeedback", "_UIFeedbackEngine"]) {
     const c = cls(name); log(name + ":", has(c, "_shortMethodDescription") ? String(c.call("_shortMethodDescription")).slice(0, 6000) : "not found");
   }
-  quietly("the charger", chargingNow);
+  try { plugged = charging(); } catch (e) {}
   sample();
 });

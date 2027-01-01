@@ -17,7 +17,7 @@ function world(prefs = {}, gone = [], how = "ivar") {
             if (sel === "_ivarDescription") return how === "ivar" ? `${id}:\nin UIImpactFeedbackGenerator:\n\t_style (long): ${style}\nin UIFeedbackGenerator:\n\t_view (UIView*): nil` : "in X:\n\t_a (long): 5";
             assert(/^impactOccurred/.test(sel), sel); const h = hooks["UIImpactFeedbackGenerator " + sel], o = native(sel, ...a); h ? h(g, (...b) => b.length ? native(sel, ...b)() : o(), ...a) : o(); },
             initWithStyle_: s => generator(s) }; return g; };
-    const env = { Date: { now: () => 1e6 + t * 1000 }, cls: n => n === "UIDevice" ? { currentDevice: () => ({ isBatteryMonitoringEnabled: () => true, batteryState: () => world.battery || 1 }) } : ({ alloc: () => generator(-1), call: () => false }), log: (...a) => logs.push(a.join(" ")), device: { model: "iPhone18,4", system: "27.0.1" }, pref: k => values[k],
+    const env = { Date: { now: () => 1e6 + t * 1000 }, cls: n => n === "UIDevice" ? { currentDevice: () => ({ isBatteryMonitoringEnabled: () => true, setBatteryMonitoringEnabled_: () => {}, batteryState: () => world.battery || 1 }) } : ({ alloc: () => generator(-1), call: () => false }), log: (...a) => logs.push(a.join(" ")), device: { model: "iPhone18,4", system: "27.0.1" }, pref: k => values[k],
         hook: (c, s, f) => gone.includes(s) ? false : (hooks[c + " " + s] = f, true), onPrefs: f => { change = f; }, onSwitch: f => { flip = f; }, after: (s, f) => timers.push([t + s, f]) };
     new Function(...Object.keys(env), pkg.script)(...Object.values(env));
     const wait = s => { const end = t + s; for (;;) { timers.sort((a, b) => a[0] - b[0]); if (!timers.length || timers[0][0] > end) break; const x = timers.shift(); t = x[0]; x[1](); } t = end; };
@@ -55,17 +55,17 @@ assert.deepEqual(mode(start({ ringer: 0 }), 1004), []); w.flip(false); assert.de
 w = start({}, ["_privateNotificationOccurred:"]); assert.equal(w.take(() => w.hooks["SBRingerControl _playSoundForRingerMuted:"]({}, () => {}, true)).length, 3);
 // the new taps
 const call = (w, key, ...a) => { w.hooks[key]({}, () => {}, ...a); }, one = (w, key, ...a) => w.take(() => call(w, key, ...a));
-const PAGE = "SBFolderController folderView:currentPageIndexDidChange:", UP = "SBVolumeControl increaseVolume", DOWN = "SBVolumeControl decreaseVolume", BATTERY = "SBUIController updateBatteryState:", HOLD = "SBSystemApertureContainerView setElementViewController:";
-w = start({ extra: 100 }); assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), one(w, DOWN)], [[[1, 0.7]], [[1, 0.8]], [[1, 0.8]]]);
+const PAGE = "SBFolderController folderView:currentPageIndexDidChange:", UP = "SBVolumeControl increaseVolume", DOWN = "SBVolumeControl decreaseVolume", AC = "SBUIController ACPowerChanged", LOCK = "SBLockScreenManager lockUIFromSource:withOptions:completion:", HOLD = "SBSystemApertureContainerView setElementViewController:";
+w = start({ extra: 100 }); assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), one(w, DOWN), one(w, LOCK)], [[[1, 0.85]], [[2, 1]], [[2, 1]], [[2, 1]]]);      // volume and lock are strong taps
 assert.equal(w.take(() => { call(w, UP); call(w, UP); }).length, 1);      // no buzz
-const plug = v => one(w, BATTERY, v === undefined ? {} : { ExternalConnected: v }); assert.deepEqual([plug(false), plug(true), plug(true), plug(undefined), plug(false), plug(0), plug(1)], [[], [[2, 1], [2, 1]], [], [], [[2, 1]], [], [[2, 1], [2, 1]]]);
-world.battery = 2; w = start({ extra: 100 }); assert.deepEqual([plug(true), plug(false)], [[], [[2, 1]]]); world.battery = 1;
+const ac = () => one(w, AC);      // startup read set the baseline (unplugged); a real change taps
+world.battery = 2; assert.deepEqual([ac(), ac()], [[[2, 1], [2, 1]], []]); world.battery = 1; assert.deepEqual([ac(), ac()], [[[2, 1]], []]); world.battery = 1;
 const act = id => { const p = { toString: () => "<Provider: 0x1>", call: () => true, elementIdentifier: () => id }; return { call: () => true, elementViewProvider: () => p }; };
 const box = { vc: null, elementViewController: () => box.vc }, put = vc => w.take(() => { w.hooks[HOLD](box, () => { box.vc = vc; }, vc); w.wait(1); });
 const song = act("NowPlaying"), lock = act("systemApertureElementIdentifierLock"); assert.deepEqual([put(song), put(song), put(act("Timer")), put(null), put(null), put(lock), put(null)], [[[1, 1]], [], [], [[1, 0.6]], [], [], []]);
 w.values.island = false; assert.deepEqual([put(song), put(null)], [[], []]);
-for (const key of ["pages", "volume", "charger"]) w.values[key] = false; assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), plug(true)], [[], [], []]);
-w = start({ extra: 0 }); assert.deepEqual([one(w, PAGE, {}, 1), plug(true)], [[], []]); w = start(); w.flip(false); assert.deepEqual([one(w, PAGE, {}, 1), one(w, DOWN), plug(true), put(song)], [[], [], [], []]); box.vc = null;
+for (const key of ["pages", "volume", "charger", "lock"]) w.values[key] = false; world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), ac(), one(w, LOCK)], [[], [], [], []]); world.battery = 1;
+w = start({ extra: 0 }); world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), ac()], [[], []]); world.battery = 1; w = start(); w.flip(false); world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, DOWN), ac(), one(w, LOCK), put(song)], [[], [], [], [], []]); box.vc = null; world.battery = 1;
 w = start({ double: false }); w.values.extra = 90; w.change(); assert.deepEqual(w.take(() => w.wait(2)), [[1, 0.9]]); w.change(); assert.equal(w.take(() => w.wait(3)).length, 3);      // its slider plays only the new tap
 assert(!w.logs.some(l => /failed/.test(l)), w.logs.join("\n"));
 console.log("haptic boost: all passed");
