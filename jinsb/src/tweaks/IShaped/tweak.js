@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.5.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.5.1", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), ghost: !!pref("ghost"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -49,9 +49,9 @@ function pills(owner, keys) {
     setHidden(view, on);
   }
 }
-// The camera hides the pixel on the phone. Screenshots and recordings leave it out with the value that iOS gives its
-// own layers of this kind. (Opacity has no effect on them.)
-const secret = pixel => { if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(1040); };
+// The camera hides the pixel on the phone, but not in screenshots. At 1 % it has the colour of what is behind it, and
+// the display still follows it (tested on an iPhone Air with iOS 27.0.1). At 0 iOS would leave it out.
+const secret = pixel => pixel.setOpacity_(opt.ghost ? 0.01 : 1);
 function ownPill(host) {
   const old = host.valueForKey_(KEY), want = on && opt.look;
   if (want && old) secret(old);

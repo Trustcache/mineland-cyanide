@@ -18,8 +18,8 @@ const raw = new WeakMap(), wrap = o => {
 const obj = (cls, m = {}, s = {}) => { const o = { cls, s, m: {} }; Object.assign(o.m, { "isKindOfClass:": k => { assert(k && k.name, "a class"); return k.name === cls || (o.s.kinds || []).includes(k.name); }, "isEqual:": x => x === o }, m); return o; };
 const layer = (cls = "CALayer") => { const l = obj(cls, { "removeAnimationForKey:": k => { delete l.s.anim[k]; }, "addAnimation:forKey:": (a, k) => { assert.deepEqual([a.s.path, a.s.from, a.s.to, a.s.fill, a.s.removed], ["hidden", 1, 1, "forwards", false]); l.s.anim[k] = a; },
     "setValue:forKeyPath:": (v, k) => { assert.equal(k, "sublayerTransform.translation.y"); l.s.y = v; }, "setValue:forKey:": (v, k) => { assert.equal(k, "minelandPill"); l.s.own = v; }, "valueForKey:": k => { assert.equal(k, "minelandPill"); return l.s.own; },
-    "addSublayer:": x => { x.s.up = l; l.s.subs.push(x); }, "removeFromSuperlayer": () => { l.s.up.s.subs = l.s.up.s.subs.filter(x => x !== l); }, "setDisableUpdateMask:": x => { l.s.mask = x; }, "setRenderMode:": x => { l.s.mode = x; }, "setBounds:": b => { l.s.bounds = b; }, "setPosition:": p => { l.s.position = p; },
-    "setFilters:": f => { l.s.filters = f; }, "setBorderColor:": c => { assert.equal(c, 4097); l.s.line = 1; }, "setBorderWidth:": w => { l.s.width = w; } }, { mask: 0, anim: {}, y: 0, own: null, subs: [], filters: null, width: 0 }); return l; };
+    "addSublayer:": x => { x.s.up = l; l.s.subs.push(x); }, "removeFromSuperlayer": () => { l.s.up.s.subs = l.s.up.s.subs.filter(x => x !== l); }, "setOpacity:": x => { l.s.opacity = x; }, "setRenderMode:": x => { l.s.mode = x; }, "setBounds:": b => { l.s.bounds = b; }, "setPosition:": p => { l.s.position = p; },
+    "setFilters:": f => { l.s.filters = f; }, "setBorderColor:": c => { assert.equal(c, 4097); l.s.line = 1; }, "setBorderWidth:": w => { l.s.width = w; } }, { opacity: 1, anim: {}, y: 0, own: null, subs: [], filters: null, width: 0 }); return l; };
 const view = (cls = "UIView", extra = {}) => { const v = obj(cls, { layer: () => v.s.layer, "setAlpha:": a => { v.s.alpha = a; }, alpha: () => v.s.alpha, "setTag:": t => { v.s.tag = t; }, "setFrame:": f => { assert(f.length === 4 && f.every(Number.isFinite)); v.s.frame = f; }, bounds: () => [0, 0, 197, 37],
     "setAutoresizingMask:": m => assert.equal(m, 18), "setUserInteractionEnabled:": x => assert.equal(x, false), "setOverrideUserInterfaceStyle:": x => assert.equal(x, 2), "setBackgroundColor:": c => { v.s.back = { a: +c.s.a.toFixed(3) }; }, window: () => null, "setCornerConfiguration:": c => { v.s.radius = c.s.r; },
     "insertSubview:atIndex:": (x, i) => { x.s.up = v; v.s.subs.splice(i, 0, x); }, removeFromSuperview: () => { v.s.up.s.subs = v.s.up.s.subs.filter(x => x !== v); }, "viewWithTag:": t => v.s.subs.find(x => x.s.tag === t) || null, ...extra }, { layer: layer(), alpha: 1, subs: [] }); return v; };
@@ -59,12 +59,12 @@ function start(sb, prefs = {}) {                         // jinsb opens and inje
 }
 const hid = v => "mineland.hide" in v.s.layer.s.anim;
 const behind = (sb, i = 0) => { const subs = sb.bubbles[i].s.subs; assert(subs.length < 2); const b = subs[0]; return !b ? null : b.cls === "UIVisualEffectView" ? (b.s.fx ? ["glass", b.s.fx.s.dark] : "no glass") : b.s.alpha ? ["tint", b.s.back.a, b.s.layer.s.width] : "no tint"; };
-function check(sb, on, y = 0, look = on) {
+function check(sb, on, y = 0, look = on, ghost = 0.01) {
     const k = sb.island.s.keys, c = sb.curtain.s.keys, pills = [k.magiciansCurtainView, k.highLevelMagiciansCurtainView, k.containerSubBackgroundParent, c.curtainView, c.highLevelSubBackgroundParent].filter(Boolean);
     for (const v of pills) assert.deepEqual([hid(v), v.s.layer.s.y], [on, on ? -3000 : 0]);
     assert.deepEqual([k.containerBackgroundParent.s.alpha, c.highLevelBackgroundParent.s.alpha, hid(c.highLevelBackgroundParent), sb.settings.s.border, sb.island.s.view.s.layer.s.y], [on ? 0 : 1, on ? 0 : 1, on, !on, y]);
     for (const host of [sb.curtain.s.view, ...sb.bars]) { const l = host.s.layer.s; assert.equal(!!l.own, look); assert.equal(l.subs.length, look ? 1 : 0);
-        if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.mask], ["gainBorderRenderFill", 1040]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
+        if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.opacity], ["gainBorderRenderFill", ghost]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
     for (const b of sb.bubbles) if (b.s.vc || !on) assert.deepEqual([!!b.s.keys.rotatingContentView.s.layer.s.filters, hid(b.s.keys.blobEnablingBlackFillView), hid(b.s.keys.contentBorderView)], [on && sb.old, on, on]);
 }
 const clean = w => assert(!w.logs.some(l => /failed|NOT|^no /.test(l)), w.logs.join("\n"));
@@ -92,4 +92,5 @@ w.show(text); assert(!filtered(text)); w.show(music); assert(filtered(music) && 
 w = start(phone({ old: true })); w.show(text); w.show(music); check(w.sb, true); w.flip(false); check(w.sb, false);      // names changed: the filter for everything, as before
 w = start(phone()); const light = obj("Controller", { elementViewProvider: () => obj("Flashlight", { elementIdentifier: () => "SBDynamicFlashlightActivityElement" }), view: () => light.s.view }, { view: view() }); w.show(light); assert(filtered(light)); clean(w);
 const nameless = obj("Controller", { view: () => nameless.s.view }, { view: view() }); w.show(nameless); assert(!filtered(nameless)); clean(w);
+w = start(phone()); w.set({ ghost: false }); check(w.sb, true, 0, true, 1); w.set({ ghost: true }); check(w.sb, true); w.set({ look: false }); w.set({ look: true }); check(w.sb, true); clean(w);
 console.log("i-shaped: all passed");
