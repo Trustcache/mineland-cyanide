@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.2.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.3.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -136,17 +136,11 @@ function filter(light = 1) {
   return clearers[light];
 }
 const filters = (use, light = 1) => use && filter(light) ? [filter(light)] : null;
-// Unlocking shows the face and then a soft glowing orb. Both are one Core Animation package, and a filter over it breaks
-// the orb up. The black square of the face is a layer in the package with a black background, so that one is taken away.
-// If a package has no such layer, the filter is used after all, and only in the two states with the face.
-const TRAILING = "SBLockElementTrailingContentView", DONE = "ishapedFace", WITH_FACE = [0, 1], SET_STATE = "setState:animated:completion:";
+// Unlocking shows the face and then a soft glowing orb. Both are in one Core Animation package, and the filter breaks the
+// orb up. On iOS 27.0.1 the layers are called "face-rounder.png", a picture with a black background, and "circle" with
+// the orb in it. So only the layer of the face gets the filter, and a lighter one.
+const TRAILING = "SBLockElementTrailingContentView", FACE = /^face/i;
 const kindOf = thing => (/^<?([\w.]+)/.exec(String(thing)) || ["", "?"])[1];
-// "UIExtendedGrayColorSpace 0 1", or "<CGColor 0x1> [<CGColorSpace 0x2> (kCGColorSpaceICCBased; ...)] ( 0 0 0 1 )"
-function isBlack(color) {
-  const text = String(color).trim(), inner = /\(([-\d.e\s]+)\)\s*$/.exec(text);
-  const parts = (inner ? inner[1].trim() : text.replace(/^\S+\s+/, "")).split(/\s+/).map(Number), alpha = parts.pop();
-  return alpha > 0.5 && parts.length > 0 && parts.every(part => part >= 0 && part < 0.03);
-}
 function trailing(root) {
   const queue = [root];
   for (let seen = 0; queue.length && seen < 60; seen++) {
@@ -156,43 +150,20 @@ function trailing(root) {
   }
   return null;
 }
-let taken = [], timed = null, trees = 0;
+let faces = [], trees = 0;
 function face(root) {
-  const view = trailing(root), packages = view ? view.subviews() || [] : [];
-  if (!packages.length) return false;
-  for (const one of packages) {
-    const top = one.layer();
-    if (top.valueForKey_(DONE)) continue;
-    const queue = [[top, 0]], tree = []; let found = 0;
-    while (queue.length && tree.length < 150) {
-      const [layer, depth] = queue.shift(), back = layer.backgroundColor(), color = back ? Color.colorWithCGColor_(back) : null, box = layer.bounds();
-      const black = !!color && isBlack(color);
-      if (black) { taken.push([layer, color, top]); layer.setBackgroundColor_(null); found++; }
-      if (trees < 2) tree.push(depth + " " + kindOf(layer) + " " + String(layer.name() || "-") + " " + Math.round(box[2]) + "x" + Math.round(box[3]) + (color ? " [" + String(color) + "]" : "") + (/contents = /.test(String(layer.debugDescription())) ? " picture" : "") + (black ? " TAKEN" : ""));
-      else tree.push("");
-      for (const sub of layer.sublayers() || []) queue.push([sub, depth + 1]);
-    }
-    top.setValue_forKey_(found ? "clear" : "filter", DONE);
-    if (trees++ < 2) log("Face ID:", found, "black layer(s) in", tree.join(", "));
+  const view = trailing(root), found = [], names = [];
+  const queue = view ? (view.subviews() || []).map(one => one.layer()) : [];
+  while (queue.length && names.length < 80) {
+    const layer = queue.shift(), name = String(layer.name() || "-");
+    names.push(name);
+    if (FACE.test(name)) { layer.setFilters_(filters(on, 2)); found.push(layer); }
+    else queue.push(...(layer.sublayers() || []));
   }
-  // nothing black in the package that is there now
-  const needs = packages.some(one => one.layer().valueForKey_(DONE) === "filter");
-  timed = needs && stateHook ? root : null;
-  if (timed) timed.layer().setFilters_(filters(on, 2));
-  return true;
+  if (names.length && trees++ < 2) log("Face ID:", found.length, "face layer(s) in", names.join(", "));
+  if (found.length) faces = found;
+  return found.length > 0;
 }
-function giveBack() {
-  for (const [layer, color, top] of taken) attempt("the face", () => { layer.setBackgroundColor_(color.CGColor()); top.setValue_forKey_(null, DONE); });
-  taken = [];
-  if (timed) timed.layer().setFilters_(null);
-  timed = null;
-}
-const states = [];
-const stateHook = !!cls(TRAILING) && hook(TRAILING, SET_STATE, (self, orig, state) => {
-  orig();
-  if (states.length < 12) { states.push(state); log("Face ID state", state, timed ? "(filter)" : ""); }
-  if (timed) attempt("the face", () => timed.layer().setFilters_(filters(on && WITH_FACE.includes(state), 2)));
-});
 // The package can be made a moment after the lock shows.
 function watchFace(root) {
   let done = attempt("the face", () => face(root));
@@ -340,7 +311,7 @@ function apply() {
   read();
   const found = parts(), containers = views(CONTAINER);
   shape(found);
-  if (!on) giveBack();
+  for (const layer of faces) attempt("the face", () => layer.setFilters_(filters(on && clean, 2)));
   for (const container of containers) attempt("a bubble", () => {
     content(container);
     activity(container.elementViewController());
