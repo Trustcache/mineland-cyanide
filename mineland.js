@@ -22,7 +22,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.4.1";
+    var VERSION = "3.4.2";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -33,9 +33,11 @@
     // fixed place, wherever the layer is; it does the same when there is no such
     // layer. While the island is in use iOS uses the "gainBorder" modes, which
     // leave the area between the cutouts alone. So this script hides every such
-    // layer of iOS and adds a small one of its own, inside the long cutout.
+    // layer of iOS and adds a small one of its own, inside the long cutout. It is
+    // black, and glass over it (Liquid Island for jinsb) shows what is up to 22
+    // points away at its edges, so it is tiny and in the middle of the island.
     var PILL_MODE = "gainBorderRenderFill";
-    var PILL = [["bounds.size.width", 40], ["bounds.size.height", 16], ["position.x", 230], ["position.y", 38.5]];
+    var PILL = [["bounds.size.width", 4], ["bounds.size.height", 2], ["position.x", 230], ["position.y", 38.5]];
 
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
@@ -285,13 +287,14 @@
     function setOwnPill(host) {
         var key = str("minelandPill");
         var old = ui(host, "valueForKey:", key);
-        if (opt.enabled && isPtr(old)) return;
+        function place(pill) { PILL.forEach(function (p) { ui(pill, "setValue:forKeyPath:", number(p[1]), str(p[0])); }); }
+        if (opt.enabled && isPtr(old)) { place(old); return; }
         if (isPtr(old)) { ui(old, "removeFromSuperlayer"); ui(host, "setValue:forKey:", 0, key); }
         if (!opt.enabled) return;
         var pill = ui(cls("CAGainMapLayer"), "layer");
         if (!isPtr(pill)) { say("no CAGainMapLayer"); return; }
         ui(pill, "setRenderMode:", str(PILL_MODE));
-        PILL.forEach(function (p) { ui(pill, "setValue:forKeyPath:", number(p[1]), str(p[0])); });
+        place(pill);
         ui(host, "addSublayer:", pill);
         ui(host, "setValue:forKey:", pill, key);
     }
