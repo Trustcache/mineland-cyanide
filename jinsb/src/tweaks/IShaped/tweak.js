@@ -7,14 +7,14 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.5.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.6.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
   opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
-    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
+    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), three: !!pref("three"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 
@@ -368,10 +368,27 @@ function followSearch() {
   });
 }
 
+// ---- three activities, like on the iPhone 18 Pro Max ----
+// iOS asks for the limit every time it arranges the island: 2, or 1 in landscape. The island keeps its width, as the
+// cameras of the iPhone Air are wider apart than those of the 18 Pro Max and would cover what is beside them.
+const ISLAND = "SBSystemApertureViewController", LIMIT = "_maximumNumberOfSimultaneouslyVisibleElements";
+let limited = null, told = false;
+function threeUp() {
+  if (limited !== null || !on || !opt.three) return;      // only hooked once somebody wants it
+  const kind = cls(ISLAND);
+  limited = has(kind, "instancesRespondToSelector:") && !!kind.call("instancesRespondToSelector:", LIMIT) && !!hook(ISLAND, LIMIT, (self, orig) => {
+    const most = Number(orig());
+    if (!told) { told = true; log("iOS allows", most, "activities at once"); }
+    return on && opt.three && most === 2 ? 3 : most;
+  });
+  log(limited ? "up to 3 activities" : "no limit to change, so it stays at 2 activities");
+}
+
 // ---- everything ----
 function apply() {
   read();
   if (!on) { open = null; quiet = covered = false; turn++; }
+  attempt("three activities", threeUp);
   const found = parts(), containers = views(CONTAINER);
   shape(found);
   for (const layer of faces) attempt("the face", () => layer.setFilters_(filters(on && clean, 2)));
