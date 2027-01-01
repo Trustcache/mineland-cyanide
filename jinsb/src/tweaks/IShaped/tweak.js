@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.8.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.9.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), corner: !!pref("nopixel"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -21,9 +21,9 @@ function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:
 // ---- the "i" ----
 // CAGainMapLayers tell the display what to do around the cameras. Mode "gainFill" (the empty island), or no such layer
 // at all, makes it draw its black pill. The "gainBorder" modes leave the space between the cameras alone. So iOS's
-// layers are hidden, and a black one of a single pixel, exactly on the display's grid, is behind the long camera.
+// layers are hidden, and a black one of a single pixel, exactly on the display's grid, takes their place.
 // Without that pixel it is the pill again, now also while the island is in use, with the glass around it.
-const PIXEL = 1 / 3, SPOT = [230 + PIXEL / 2, 38.5], MODE = "gainBorderRenderFill", HIDE = "mineland.hide", KEY = "minelandPill";
+const PIXEL = 1 / 3, SPOT = [PIXEL / 2, PIXEL / 2], MODE = "gainBorderRenderFill", HIDE = "mineland.hide", KEY = "minelandPill";
 const SHIFT = "sublayerTransform.translation.y", FAR = -3000, BELOW = 44;
 
 // iOS shows its black views again whenever it lays the island out. A finished animation whose last value stays keeps
@@ -53,8 +53,8 @@ function pills(owner, keys) {
 // in the corner, which the round edge of the display hides. Screenshots show the corner, so the mask leaves the pixel
 // out of them (2) and out of mirrored displays (16 + 1024), as iOS does with the island. Opacity has no effect on it.
 function place(pixel) {
-  pixel.setPosition_(opt.corner ? [PIXEL / 2, PIXEL / 2] : SPOT);
-  if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(opt.corner ? 1042 : 0);
+  pixel.setPosition_(SPOT);
+  if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(1042);
   pixel.setOpacity_(1);
 }
 function ownPill(host) {
@@ -123,7 +123,7 @@ else log("no", SHADOW, "so everything in the island gets the colour filter");
 // black one, so these get a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
 // opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
 // 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
-const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i, LOCK = /SBLock/, FACE = "LAUISecureFaceIDView";
+const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i, LOCK = /SBLock/;
 const clearers = {};
 function filter(light = 1) {
   if (clearers[light] !== undefined) return clearers[light];
@@ -137,13 +137,39 @@ function filter(light = 1) {
   return clearers[light];
 }
 const filters = (use, light = 1) => use && filter(light) ? [filter(light)] : null;
-// Unlocking shows the face, which has a black square of its own, and then a soft glowing orb, which has none and breaks
-// up under the filter. So only the face gets it, and a lighter one.
-let faces = 0;
-function face() {
-  const list = views(FACE);
-  for (const view of list) view.layer().setFilters_(filters(on && clean, 2));
-  if (list.length && !faces++) log("Face ID:", list.length, FACE);
+// Unlocking shows the face, which iOS draws as a "secure flip book", pictures with a black background, and then a soft
+// glowing orb, which has no background and breaks up under the filter. So only the view of the face gets it, and a
+// lighter one. Its name is not the same on every iOS: it is the view with the flip book, or else a small square.
+const BOOK = /FlipBook/i, FACE = /SecureFaceID|FaceIDView/i;
+const size = text => { const m = /frame = \((\S+) (\S+); (\S+) (\S+)\)/.exec(text); return m ? [Number(m[3]), Number(m[4])] : [0, 0]; };
+const trees = { yes: 0, no: 0 };
+function findFace(root) {
+  const found = { book: [], name: [], square: [] }, tree = [], queue = [[root, 0]];
+  while (queue.length && tree.length < 90) {
+    const [view, depth] = queue.shift(), text = String(view), [w, h] = size(text), kind = (/^<([^:;]+)/.exec(text) || ["", "?"])[1];
+    const kids = view.subviews() || [], layers = (view.layer().sublayers() || []).slice(0, 8).map(String);
+    const book = BOOK.test(text) || (layers.length > kids.length && layers.some(layer => BOOK.test(layer)));       // a layer of its own
+    if (book) found.book.push(view);
+    if (FACE.test(kind)) found.name.push(view);
+    if (!kids.length && Math.abs(w - h) < 1 && w > 20 && w < 33) found.square.push(view);
+    tree.push(depth + " " + kind + " " + Math.round(w) + "x" + Math.round(h) + (book ? " BOOK" : ""));
+    for (const kid of kids) queue.push([kid, depth + 1]);
+  }
+  const how = ["book", "name", "square"].find(key => found[key].length);
+  if (how ? !trees.yes++ : ++trees.no < 4) log("Face ID found by", how || "nothing", "in", tree.join(", "));
+  return how ? found[how] : [];
+}
+let faces = [];
+function face(root) {
+  const list = findFace(root);
+  for (const view of list) view.layer().setFilters_(filters(on, 2));
+  if (list.length) faces = list;
+  return list.length > 0;
+}
+// The face can be made a moment after the lock shows.
+function watchFace(root) {
+  let done = attempt("the face", () => face(root));
+  for (const time of [0.15, 0.5, 1.2, 2.5]) after(time, () => { if (on && !done) done = attempt("the face", () => face(root)); });
 }
 const known = [];
 function activity(controller) {
@@ -157,8 +183,7 @@ function activity(controller) {
   if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, dark ? "(black to clear)" : ""); }
   if (LOCK.test(name)) {
     controller.view().layer().setFilters_(null);
-    face();
-    after(0.15, () => attempt("the face", face));        // it may be made a moment later
+    if (on) watchFace(controller.view());
   } else if (dark) controller.view().layer().setFilters_(filters(on));
 }
 function content(container) {
@@ -237,7 +262,7 @@ function apply() {
   read();
   const found = parts(), containers = views(CONTAINER);
   shape(found);
-  attempt("the face", face);
+  for (const view of faces) attempt("the face", () => view.layer().setFilters_(filters(on && clean, 2)));
   for (const container of containers) attempt("a bubble", () => {
     content(container);
     activity(container.elementViewController());

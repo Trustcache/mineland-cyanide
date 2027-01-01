@@ -9,7 +9,7 @@ let sends = 0;
 // Like jinsb: any name is a method, an unknown one throws, every access makes a new wrapper (so === never works).
 const raw = new WeakMap(), wrap = o => {
     if (o === null || o === undefined || typeof o !== "object" || Array.isArray(o)) return Array.isArray(o) ? o.map(wrap) : o;
-    const run = (sel, args) => { sends++; sel = String(sel); if (sel === "description") return `<${o.cls}: 0x1234; more>`;
+    const run = (sel, args) => { sends++; sel = String(sel); if (sel === "description" && !o.m.description) return `<${o.cls}: 0x1234; more>`;
         const key = sel in o.m ? sel : Object.keys(o.m).find(k => k.replace(/:/g, "_") === sel);
         if (sel === "respondsToSelector:") return args[0] in o.m;
         if (!key) throw new Error(`${o.cls}: no method ${sel}`);
@@ -59,12 +59,12 @@ function start(sb, prefs = {}) {                         // jinsb opens and inje
 }
 const hid = v => "mineland.hide" in v.s.layer.s.anim;
 const behind = (sb, i = 0) => { const subs = sb.bubbles[i].s.subs; assert(subs.length < 2); const b = subs[0]; return !b ? null : b.cls === "UIVisualEffectView" ? (b.s.fx ? ["glass", b.s.fx.s.dark] : "no glass") : b.s.alpha ? ["tint", b.s.back.a, b.s.layer.s.width] : "no tint"; };
-function check(sb, on, y = 0, look = on, corner = true) {
+function check(sb, on, y = 0, look = on) {
     const k = sb.island.s.keys, c = sb.curtain.s.keys, pills = [k.magiciansCurtainView, k.highLevelMagiciansCurtainView, k.containerSubBackgroundParent, c.curtainView, c.highLevelSubBackgroundParent].filter(Boolean);
     for (const v of pills) assert.deepEqual([hid(v), v.s.layer.s.y], [on, on ? -3000 : 0]);
     assert.deepEqual([k.containerBackgroundParent.s.alpha, c.highLevelBackgroundParent.s.alpha, hid(c.highLevelBackgroundParent), sb.settings.s.border, sb.island.s.view.s.layer.s.y], [on ? 0 : 1, on ? 0 : 1, on, !on, y]);
     for (const host of [sb.curtain.s.view, ...sb.bars]) { const l = host.s.layer.s; assert.equal(!!l.own, look); assert.equal(l.subs.length, look ? 1 : 0);
-        if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.opacity, p.mask, p.position[0] < 1], ["gainBorderRenderFill", 1, corner ? 1042 : 0, corner]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
+        if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.opacity, p.mask, p.position[0] < 1 && p.position[1] < 1], ["gainBorderRenderFill", 1, 1042, true]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
     for (const b of sb.bubbles) if (b.s.vc || !on) assert.deepEqual([!!b.s.keys.rotatingContentView.s.layer.s.filters, hid(b.s.keys.blobEnablingBlackFillView), hid(b.s.keys.contentBorderView)], [on && sb.old, on, on]);
 }
 const clean = w => assert(!w.logs.some(l => /failed|NOT|^no /.test(l)), w.logs.join("\n"));
@@ -92,9 +92,12 @@ w.show(text); assert(!filtered(text)); w.show(music); assert(filtered(music) && 
 w = start(phone({ old: true })); w.show(text); w.show(music); check(w.sb, true); w.flip(false); check(w.sb, false);      // names changed: the filter for everything, as before
 w = start(phone()); const light = obj("Controller", { elementViewProvider: () => obj("Flashlight", { elementIdentifier: () => "SBDynamicFlashlightActivityElement" }), view: () => light.s.view }, { view: view() }); w.show(light); assert(filtered(light)); clean(w);
 const nameless = obj("Controller", { view: () => nameless.s.view }, { view: view() }); w.show(nameless); assert(!filtered(nameless)); clean(w);
-w = start(phone()); w.set({ nopixel: false }); check(w.sb, true, 0, true, false); w.set({ nopixel: true }); check(w.sb, true); w.set({ look: false }); w.set({ look: true }); check(w.sb, true); clean(w);
-w = start(phone(), { nopixel: false }); again = start(w.sb); check(w.sb, true); clean(again);      // an older version's pixel moves
-const lock = obj("Controller", { elementViewProvider: () => obj("SBLockElementViewProvider"), view: () => lock.s.view }, { view: view() }); w = start(phone()); w.show(lock); assert(!filtered(lock)); const shot = view(); w.sb.faces = [shot]; w.wait(); assert(shot.s.layer.s.filters && !filtered(lock)); clean(w); assert.match(w.logs.join(), /shows SBLockElementViewProvider/); assert.match(w.logs.join(), /Face ID: 1/);
-w.show(null); w.flip(false); assert(!shot.s.layer.s.filters); w.flip(true); assert(shot.s.layer.s.filters); clean(w);       // the face only, not the orb
-w = start(phone()); w.flip(false); w.wait(); check(w.sb, false); w = start(phone(), { nopixel: false }); w.wait(); check(w.sb, true, 0, true, false);
+// the face of Face ID: only its view gets the filter, not the orb, whatever it is called
+const named = (cls, w, h, kids = [], layers = []) => { const v = view(cls, { subviews: () => v.s.kids, description: () => `<${cls}: 0x12; frame = (1.5 0; ${w} ${h}); layer = <CALayer: 0x3>>` }); v.s.kids = kids; v.s.layer.m.sublayers = () => layers.map(name => obj(name)); return v; };
+for (const [shot, how] of [[named("Unknown", 30, 30, [], ["CASecureFlipBookLayer"]), "book"], [named("LAUISecureFaceIDView", 50, 50), "name"], [named("Unknown", 26, 26), "square"]]) {
+    const orb = named("OrbView", 38, 38), box = named("Box", 40, 40, [orb]), root = named("SAUIElementView", 200, 50, [named("Lock", 12, 15), box]);
+    const lock = obj("Controller", { elementViewProvider: () => obj("SBLockElementViewProvider"), view: () => root });
+    w = start(phone()); w.show(lock); assert(!root.s.layer.s.filters); box.s.kids = [shot, orb]; w.wait(); clean(w); assert(w.logs.some(l => l.startsWith("Face ID found by " + how)), w.logs.join("\n"));
+    for (const v of [root, box, orb]) assert(!v.s.layer.s.filters); assert(shot.s.layer.s.filters); w.show(null); w.flip(false); assert(!shot.s.layer.s.filters); w.flip(true); assert(shot.s.layer.s.filters); clean(w);
+}
 console.log("i-shaped: all passed");
