@@ -3,15 +3,14 @@
  "description": "Tweaks for jinsb, iOS 27.",
  "packages": [
   {
-   "id": "trustcache.clockpull",
-   "name": "Clock Pull",
-   "version": "0.4.0",
+   "id": "trustcache.airpodsbutton",
+   "name": "AirPods Button",
+   "version": "0.1.0",
    "author": "Trustcache",
-   "description": "A Liquid Glass panel grows out of the status-bar clock when you open Notification Center, like Apple's unused iOS 27 morph. It is a lookalike drawn above Notification Center; it changes no system files and a respring removes it.",
+   "description": "One press of the Action Button switches the AirPods between Noise Cancellation and Transparency while they are connected. When they are not connected, the press does its normal action instead (works alongside RealActionButton or the stock Action Button).",
    "section": "System",
-   "only": "bar",
-   "file": "packages/trustcache.clockpull-0.4.0.json",
-   "sha256": "00ecccb65adb519cc8db8a00b8c1f5707ecd004f2aed70b36a6b065b6a8e811b"
+   "file": "packages/trustcache.airpodsbutton-0.1.0.json",
+   "sha256": "72d70cd55ff21b7135e81f92c0ccddcc3d332ab178ae050177ddfd1f31726c14"
   },
   {
    "id": "trustcache.hapticboost",

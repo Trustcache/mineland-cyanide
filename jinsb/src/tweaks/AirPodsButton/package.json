@@ -1,0 +1,14 @@
+{
+  "id": "trustcache.airpodsbutton",
+  "name": "AirPods Button",
+  "version": "0.1.0",
+  "author": "Trustcache",
+  "section": "System",
+  "description": "One press of the Action Button switches the AirPods between Noise Cancellation and Transparency while they are connected. When they are not connected, the press does its normal action instead (works alongside RealActionButton or the stock Action Button).",
+  "prefs": [
+    { "key": "anc", "title": "Switch AirPods Mode on Press", "kind": "switch", "default": true },
+    { "key": "off", "title": "Include Off in the Cycle", "kind": "switch", "default": false },
+    { "kind": "note", "title": "Connected: one press switches Noise Cancellation and Transparency (add Off above for three). Not connected: the press does whatever you set in iOS or RealActionButton." },
+    { "kind": "note", "title": "If both this and RealActionButton run, inject this one last so it gets the press first." }
+  ]
+}
