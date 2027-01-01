@@ -71,7 +71,7 @@ function check(sb, on, y = 0, look = on) {
     assert.deepEqual([k.containerBackgroundParent.s.alpha, c.highLevelBackgroundParent.s.alpha, hid(c.highLevelBackgroundParent), sb.settings.s.border, sb.island.s.view.s.layer.s.y], [on ? 0 : 1, on ? 0 : 1, on, !on, y]);
     for (const host of [sb.curtain.s.view, ...sb.bars]) { const l = host.s.layer.s; assert.equal(!!l.own, look); assert.equal(l.subs.length, look ? 1 : 0);
         if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.opacity, p.mask, p.position[0] < 1 && p.position[1] < 1], ["gainBorderRenderFill", 1, 1042, true]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
-    for (const b of sb.bubbles) if (b.s.vc || !on) assert.deepEqual([!!b.s.keys.rotatingContentView.s.layer.s.filters, hid(b.s.keys.blobEnablingBlackFillView), hid(b.s.keys.contentBorderView)], [on && sb.old, on, on]);
+    for (const b of sb.bubbles) if (b.s.vc || !on) assert.deepEqual([hid(b.s.keys.blobEnablingBlackFillView), hid(b.s.keys.contentBorderView)], [on, on]);
 }
 const clean = w => assert(!w.logs.some(l => /failed|NOT|^no /.test(l)), w.logs.join("\n"));
 
@@ -133,14 +133,13 @@ const has1 = v => !!v.s.layer.s.filters;
 let t = timer({ late: true }); w = start(phone()); w.show(t.c); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [true, false, false, false]); t.late = false; w.wait(); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [true, true, false, false]); assert.match(w.logs.join(), /Timer \(icon: black to clear\)/);
 w.flip(false); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [false, false, false, false]); w.flip(true); w.wait(); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [true, true, false, false]); clean(w);
 t = timer({ none: true }); w = start(phone()); w.show(t.c); w.wait(); assert.deepEqual([t.lead, t.root].map(has1), [false, true]); clean(w);
-// shadow and dark icons on a light background
+// shadow and dark icons: both on by default, dark icons always apply (no background check)
 w = start(phone()); w.show(1); const rc = () => w.sb.bubbles[0].s.keys.rotatingContentView.s.layer.s;
-assert.deepEqual([rc().shadow, rc().shadowR, rc().masks, rc().filters], [0.55, 3.5, false, null]);      // shadow on by default, no darken filter
+assert.deepEqual([rc().shadow, rc().shadowR, rc().masks], [0.55, 3.5, false]);                          // shadow on by default
+assert.equal(rc().filters.length, 1);                                                                  // dark icons on by default, always
+w.set({ darken: false }); assert.equal(rc().filters, null); w.set({ darken: true }); assert.equal(rc().filters.length, 1);
 w.set({ shadow: false }); assert.equal(rc().shadow, 0); w.set({ shadow: true }); assert.equal(rc().shadow, 0.55);
-w.sb.bubbles[0].s.luma = 2; w.set({ darken: true }); assert.deepEqual(rc().filters.length, 1);          // light background: content darkened
-w.sb.bubbles[0].s.luma = 1; w.luma(w.sb.bubbles[0], 1); assert.equal(rc().filters, null);               // back to a dark background, live
-w.sb.bubbles[0].s.luma = 2; w.luma(w.sb.bubbles[0], 2); assert.equal(rc().filters.length, 1); assert(w.logs.some(l => /background luma level 2/.test(l)));
-w.set({ darken: false }); assert.equal(rc().filters, null); w.flip(false); assert.equal(rc().shadow, 0); w.flip(true); clean(w);
+w.flip(false); assert.deepEqual([rc().shadow, rc().filters], [0, null]); w.flip(true); clean(w);
 // three activities
 const most = n => w.hooks._maximumNumberOfSimultaneouslyVisibleElements(null, () => n);
 w = start(phone()); assert.equal(w.hooks._maximumNumberOfSimultaneouslyVisibleElements, undefined); w.set({ three: true }); assert.deepEqual([most(2), most(1), most(3)], [3, 1, 3]); w.set({ three: false }); assert.equal(most(2), 2); w.set({ three: true }); w.flip(false); assert.equal(most(2), 2); w.flip(true); assert.equal(most(2), 3); clean(w);
