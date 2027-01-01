@@ -9,7 +9,7 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.3.0", BUTTON = "SBActionHardwareButton";
+const VERSION = "0.4.0", BUTTON = "SBActionHardwareButton";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -58,18 +58,23 @@ function items(array) {
 function airpods() {
   const Context = cls("AVOutputContext");
   if (!Context) { if (!told) { told = true; log("no AVOutputContext, so AirPods control is off"); } return null; }
+  const name = d => { for (const k of ["name", "deviceName", "modelID"]) if (has(d, k)) { const v = d.call(k); if (v) return String(v); } return "device"; };
   for (const getter of ["sharedSystemAudioContext", "sharedAudioPresentationOutputContext"]) {
-    if (!has(Context, getter)) continue;
+    if (!has(Context, getter)) { log("airpods:", getter, "missing"); continue; }
     const context = Context.call(getter);
-    if (!context) continue;
+    if (!context) { log("airpods:", getter, "gave no context"); continue; }
     const devices = [];
     if (has(context, "outputDevice") && context.outputDevice()) devices.push(context.outputDevice());
     if (has(context, "outputDevices")) for (const d of items(context.outputDevices())) devices.push(d);
+    log("airpods:", getter, "has", String(devices.length), "device(s)");
     for (const device of devices) {
-      if (!has(device, "availableBluetoothListeningModes")) continue;
-      if (items(device.availableBluetoothListeningModes()).length) return device;
+      const hasModes = has(device, "availableBluetoothListeningModes");
+      const modes = hasModes ? items(device.availableBluetoothListeningModes()) : [];
+      log("airpods: -", name(device), "modes:", hasModes ? (modes.map(m => String(m).replace(/.*ListeningMode/, "")).join(",") || "(none)") : "(no modes selector)");
+      if (modes.length) return device;
     }
   }
+  log("airpods: no connected device exposes listening modes (AirPods may need to be the active audio route)");
   return null;
 }
 function switchAirpods() {
