@@ -6,7 +6,7 @@
 //
 // If Apple's version does not run on this build, a plain glass bubble that grows from the clock can be used instead.
 
-const VERSION = "0.2.0", MANAGER = "SBCoverSheetPresentationManager", SLIDER = "SBCoverSheetSlidingViewController";
+const VERSION = "0.3.0", MANAGER = "SBCoverSheetPresentationManager", SLIDER = "SBCoverSheetSlidingViewController";
 const Glass = cls("UIGlassEffect"), View = cls("UIView"), Color = cls("UIColor");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const number = (key, lo, hi) => Math.min(hi, Math.max(lo, Number(pref(key)) || 0));
@@ -14,7 +14,7 @@ function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:
 let on = true;
 
 // ---- Apple's own clock morph ----
-let avail = null, madeSeen = false, moveSeen = false, hasMorph = false;
+let avail = null, madeSeen = false, moveSeen = false, hasMorph = false, driveSeen = 0, PROG = "_updateClockMorphForProgress:velocity:forPresentationValue:", REVEAL = "_updateStatusBarRevealForProgress:", POS = "_updatePositionViewForProgress:velocity:forPresentationValue:";
 function wantReal() { return on && !!pref("real"); }
 function setupReal() {
   if (!cls(MANAGER)) return log("no cover sheet manager on this iOS");
@@ -22,7 +22,20 @@ function setupReal() {
   avail(wantReal());
   // watch iOS build and animate its morph, so the log tells us whether the real path runs
   hasMorph = hook(SLIDER, "_createClockMorphIfNeeded", (self, orig) => { orig(); if (!madeSeen) { madeSeen = true; log("clock morph: iOS created it"); } });
-  hook(SLIDER, "_updateClockMorphForProgress:velocity:forPresentationValue:", (self, orig) => { orig(); if (!moveSeen) { moveSeen = true; log("clock morph: iOS is animating it"); } });
+  hook(SLIDER, PROG, (self, orig) => { orig(); if (!moveSeen) { moveSeen = true; log("clock morph: iOS is animating it on its own"); } });
+  // iOS builds the morph but (on 27.0.1) never drives it frame by frame. So on every position update of the pull we drive it
+  // ourselves with the same progress, but only once the morph label exists, so nothing is half-built. orig() returns a frame.
+  hook(SLIDER, POS, (self, orig, progress, velocity, value) => {
+    const frame = orig();
+    if (wantReal() && pref("drive")) attempt("the morph", () => {
+      const label = has(self, "clockMorphLabel") ? self.clockMorphLabel() : null;
+      if (!label) return;
+      if (has(self, PROG)) self.call(PROG, progress, velocity, value);
+      if (has(self, REVEAL)) self.call(REVEAL, progress);
+      if (driveSeen < 2) { driveSeen++; log("clock morph: driving it, progress", String(progress)); }
+    });
+    return frame;
+  });
   log("Apple clock morph:", avail ? "switched on," : "no switch found,", hasMorph ? "morph code is present" : "morph code NOT present on this iOS");
 }
 

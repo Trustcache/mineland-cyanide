@@ -1,7 +1,7 @@
 {
   "id": "trustcache.hapticboost",
   "name": "Haptic Boost",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "author": "Trustcache",
   "section": "System",
   "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island, the charger and locking.",
@@ -17,7 +17,7 @@
     { "key": "volume", "title": "New: Volume Buttons", "kind": "switch", "default": true },
     { "key": "island", "title": "New: Dynamic Island", "kind": "switch", "default": true },
     { "key": "charger", "title": "New: Charger", "kind": "switch", "default": true },
-    { "key": "lock", "title": "New: Lock the Phone", "kind": "switch", "default": true },
+    { "key": "lock", "title": "New: Lock the Phone (Side Button)", "kind": "switch", "default": true },
     { "key": "extra", "title": "Strength of New Taps (%)", "kind": "slider", "default": 80, "min": 0, "max": 100, "step": 5 },
     { "kind": "note", "title": "Charger: two taps when it is connected, one when it is removed." },
     { "key": "sample", "title": "Play a Sample After Changes", "kind": "switch", "default": true },

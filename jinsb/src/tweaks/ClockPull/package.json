@@ -1,18 +1,65 @@
 {
   "id": "trustcache.clockpull",
   "name": "Clock Pull",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Trustcache",
   "section": "System",
   "only": "bar",
-  "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files \u2014 a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
+  "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files — a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
   "prefs": [
-    { "key": "real", "title": "Apple's Clock Morph", "kind": "switch", "default": true },
-    { "key": "fallback", "title": "Fallback Glass Bubble", "kind": "switch", "default": false },
-    { "key": "time", "title": "Bubble Length (Seconds)", "kind": "slider", "default": 0.5, "min": 0.2, "max": 1.2, "step": 0.1 },
-    { "key": "glassiness", "title": "Bubble Glassiness (%)", "kind": "slider", "default": 90, "min": 0, "max": 100, "step": 5 },
-    { "key": "names", "title": "Write Apple's Names to the Log", "kind": "switch", "default": false },
-    { "kind": "note", "title": "Apple's Clock Morph: the real effect, drawn by iOS. If your clock vanishes when you pull Notification Center down, turn this off and respring." },
-    { "kind": "note", "title": "Fallback Glass Bubble: use only if Apple's version doesn't run. The Bubble sliders change it." }
+    {
+      "key": "real",
+      "title": "Apple's Clock Morph",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "drive",
+      "title": "Drive the Morph (If iOS Won't)",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "fallback",
+      "title": "Fallback Glass Bubble",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "time",
+      "title": "Bubble Length (Seconds)",
+      "kind": "slider",
+      "default": 0.5,
+      "min": 0.2,
+      "max": 1.2,
+      "step": 0.1
+    },
+    {
+      "key": "glassiness",
+      "title": "Bubble Glassiness (%)",
+      "kind": "slider",
+      "default": 90,
+      "min": 0,
+      "max": 100,
+      "step": 5
+    },
+    {
+      "key": "names",
+      "title": "Write Apple's Names to the Log",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "kind": "note",
+      "title": "Apple's Clock Morph: the real effect, drawn by iOS. If your clock vanishes when you pull Notification Center down, turn this off and respring."
+    },
+    {
+      "kind": "note",
+      "title": "Fallback Glass Bubble: use only if Apple's version doesn't run. The Bubble sliders change it."
+    },
+    {
+      "kind": "note",
+      "title": "Drive the Morph: iOS 27.0.1 builds the morph but doesn't animate it, so this moves it as you pull. If the clock jumps or glitches, turn this off (Apple's Clock Morph alone may still work)."
+    }
   ]
 }

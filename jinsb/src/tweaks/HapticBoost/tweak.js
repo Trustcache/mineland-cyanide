@@ -7,7 +7,7 @@
 // Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.
 // All of them play through one method of UIFeedbackGenerator, which is hooked here as well.
 
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const SECOND = 0.07;                         // seconds from a heavy tap to its second pulse
 const LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid
 const KIND = ["light", "medium", "heavy", "light", "medium"];
@@ -133,7 +133,7 @@ const quietly = (what, fn) => { try { return fn(); } catch (e) { note(what + " f
 // The Home Screen and folders with more than one page. iOS changes the page when it is half way in.
 listen("SBFolderController", "folderView:currentPageIndexDidChange:", (self, orig) => { orig(); extra("pages", 0.85, false); });
 // Every step, also while a button is held.
-for (const sel of ["increaseVolume", "decreaseVolume"]) listen("SBVolumeControl", sel, (self, orig) => { orig(); extra("volume", 1, true, 40); });
+for (const sel of ["increaseVolume", "decreaseVolume"]) listen("SBVolumeControl", sel, (self, orig) => { orig(); extra("volume", 0.55, true, 120); });   // one firm tick per press, not a buzz while held
 
 // Not for what has a tap of its own (Face ID, Siri, Silent Mode, the flashlight), nor for the dot of the camera.
 const OWN = /IdentifierLock|SBLock|AssistantIsland|Ringer|RecordingIndicator|Flashlight/;
@@ -163,7 +163,9 @@ listen("SBUIController", "ACPowerChanged", (self, orig) => {
   if (was === null || was === now) return;
   if (extra("charger", 1, true, 300) && now) after(0.14, () => { if (on) tap(taps.strong, percent("extra")); });
 });
-// Locking the phone.
+// Locking the phone: on the side-button press itself, and on auto-lock when the screen times out. The 300 ms gap keeps
+// a button press that then locks from tapping twice.
+listen("SBLockHardwareButtonActions", "performSinglePressAction", (self, orig) => { orig(); extra("lock", 1, true, 300); });
 listen("SBLockScreenManager", "lockUIFromSource:withOptions:completion:", (self, orig) => { orig(); extra("lock", 1, true, 300); });
 
 // ---- settings ----

@@ -5,23 +5,23 @@
   {
    "id": "trustcache.clockpull",
    "name": "Clock Pull",
-   "version": "0.2.0",
+   "version": "0.3.0",
    "author": "Trustcache",
    "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files — a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
    "section": "System",
    "only": "bar",
-   "file": "packages/trustcache.clockpull-0.2.0.json",
-   "sha256": "2b8ae2824aa8403c260b6725fdf0cc75d03690a18c74e7e2fcda1b87646d82fa"
+   "file": "packages/trustcache.clockpull-0.3.0.json",
+   "sha256": "e7e505c055c17272d14600f5d81b027ab19d4b8e46452a40626f7c0b1977cc74"
   },
   {
    "id": "trustcache.hapticboost",
    "name": "Haptic Boost",
-   "version": "0.5.0",
+   "version": "0.6.0",
    "author": "Trustcache",
    "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island, the charger and locking.",
    "section": "System",
-   "file": "packages/trustcache.hapticboost-0.5.0.json",
-   "sha256": "cb53a937633d4ebb05971e14d9c6afbe6f425ad9341d1aac238add7558572280",
+   "file": "packages/trustcache.hapticboost-0.6.0.json",
+   "sha256": "b169dda15718db05a0e499cd0cdace98c4d21eff09afbd9142f48fa16f424fbd",
    "icon": "icons/trustcache.hapticboost.png"
   },
   {

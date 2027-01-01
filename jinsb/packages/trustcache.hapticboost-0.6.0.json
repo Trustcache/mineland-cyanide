@@ -1,0 +1,125 @@
+{
+ "id": "trustcache.hapticboost",
+ "name": "Haptic Boost",
+ "version": "0.6.0",
+ "author": "Trustcache",
+ "description": "Stronger haptics on the Home Screen, Lock Screen and in the app switcher, for phones with a weaker motor. Light, medium and heavy stay different. Also adds taps to page swipes, the volume buttons, the Dynamic Island, the charger and locking.",
+ "section": "System",
+ "prefs": [
+  {
+   "key": "light",
+   "title": "Light (%)",
+   "kind": "slider",
+   "default": 55,
+   "min": 0,
+   "max": 80,
+   "step": 5
+  },
+  {
+   "key": "medium",
+   "title": "Medium (%)",
+   "kind": "slider",
+   "default": 85,
+   "min": 0,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "heavy",
+   "title": "Heavy (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 0,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "double",
+   "title": "Heavy: Two Pulses",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "ringer",
+   "title": "Silent Mode (%)",
+   "kind": "slider",
+   "default": 100,
+   "min": 0,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "tick",
+   "title": "Scroll Ticks (%)",
+   "kind": "slider",
+   "default": 35,
+   "min": 0,
+   "max": 60,
+   "step": 5
+  },
+  {
+   "kind": "note",
+   "title": "0 is silent. Light always stays weaker than medium."
+  },
+  {
+   "key": "pages",
+   "title": "New: Home Screen Pages",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "volume",
+   "title": "New: Volume Buttons",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "island",
+   "title": "New: Dynamic Island",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "charger",
+   "title": "New: Charger",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "lock",
+   "title": "New: Lock the Phone (Side Button)",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "extra",
+   "title": "Strength of New Taps (%)",
+   "kind": "slider",
+   "default": 80,
+   "min": 0,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "kind": "note",
+   "title": "Charger: two taps when it is connected, one when it is removed."
+  },
+  {
+   "key": "sample",
+   "title": "Play a Sample After Changes",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "details",
+   "title": "Extra Log",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "kind": "note",
+   "title": "The sample is light, medium, heavy."
+  }
+ ],
+ "script": "// Haptic Boost for jinsb, iOS 27, by Trustcache.\n//\n// Makes the haptics of SpringBoard easier to feel, for a phone with a weaker motor, without making them all the same.\n// Every kind keeps a place of its own: tick < light < medium < heavy, and heavy also gets a second pulse. Nothing goes\n// above the strength iOS allows. A slider at 0 makes that kind silent.\n//\n// Apps use three public classes for haptics. iOS itself mostly uses private ones, for example when an icon is held.\n// All of them play through one method of UIFeedbackGenerator, which is hooked here as well.\n\nconst VERSION = \"0.6.0\";\nconst SECOND = 0.07;                         // seconds from a heavy tap to its second pulse\nconst LIGHT = 0, MEDIUM = 1, HEAVY = 2;      // UIImpactFeedbackStyle; 3 is soft and 4 is rigid\nconst KIND = [\"light\", \"medium\", \"heavy\", \"light\", \"medium\"];\n\nconst has = (obj, sel) => !!obj && !!obj.call(\"respondsToSelector:\", sel);\nconst percent = key => Math.min(100, Math.max(0, Number(pref(key)) || 0)) / 100;\n\n// The strengths of the kinds. A weaker kind stays at least a fifth below the next one, whatever the sliders say.\nfunction strengths() {\n  const medium = percent(\"medium\"), below = (key, next) => next > 0 ? Math.min(percent(key), next * 0.8) : percent(key);\n  const light = below(\"light\", medium), tick = below(\"tick\", light);\n  return { heavy: percent(\"heavy\"), medium, light, tick };\n}\n\nlet taps = null;                             // our own generators: { soft, strong }\nlet ours = false;                            // true while our own taps go through the hooks below\nfunction tap(generator, intensity) {\n  ours = true;\n  try { generator.call(\"impactOccurredWithIntensity:\", intensity); } finally { ours = false; }\n}\n// `intensity` is what the app or iOS asked for. Half of it is kept, so gentler ones stay gentler.\nfunction play(kind, intensity) {\n  if (!taps) return false;\n  const amount = strengths()[kind] * (0.5 + 0.5 * Math.min(1, Math.max(0, intensity)));\n  if (!(amount > 0)) return true;             // silent\n  const generator = kind === \"heavy\" || kind === \"medium\" ? taps.strong : taps.soft;\n  tap(generator, amount);\n  if (kind === \"heavy\" && pref(\"double\")) after(SECOND, () => tap(generator, amount));\n  return true;\n}\n\n// ---- which kind a generator is ----\n// The description of an impact generator names its style. If it does not, the generator is looked at once, after its\n// first tap, so that no tap has to wait.\nconst known = new Map();                     // description with the address -> kind\nlet puzzled = false;\nfunction learn(generator, name) {\n  let style = NaN;\n  for (const sel of [\"style\", \"_style\"]) if (isNaN(style) && has(generator, sel)) style = Number(generator.call(sel));\n  if (isNaN(style) && has(generator, \"_ivarDescription\")) {\n    const text = String(generator.call(\"_ivarDescription\")), found = /\\b_?(?:impactStyle|feedbackStyle|style)\\b[^:\\n]*:\\s*(\\d+)/i.exec(text);\n    if (found) style = Number(found[1]);\n    else if (!puzzled) { puzzled = true; log(\"cannot tell light from heavy, please send this:\", text.slice(0, 1500)); }\n  }\n  if (known.size > 200) known.clear();\n  known.set(name, KIND[style] || \"medium\");\n}\nfunction kindOf(generator) {\n  const name = String(generator);\n  if (known.has(name)) return known.get(name);\n  const style = /style\\W+(light|medium|heavy|strong)/i.exec(name), kind = style && style[1].toLowerCase();\n  if (kind) return kind === \"strong\" ? \"heavy\" : kind;\n  known.set(name, \"medium\");\n  after(0.05, () => learn(generator, name));\n  return \"medium\";\n}\n\n// ---- hooks ----\nlet on = true; const refused = [], placed = [], seen = new Map();\nfunction listen(name, sel, fn) { const ok = hook(name, sel, fn); (ok ? placed : refused).push(name + \" \" + sel); return ok; }\nfunction note(line) {                         // each different line at most three times\n  const times = seen.get(line) || 0; if (times < 3 && seen.size < 60) { seen.set(line, times + 1); log(line); }\n}\n// iOS's own tap plays when ours cannot. What it does inside goes through the hooks untouched.\n// Silent Mode: three pulses for on, one for off. iOS plays it as a private notification with these numbers.\nconst RINGER = { 1004: [0, 0.1, 0.2], 1005: [0] };\nfunction ringer(type) {\n  if (!taps) return false;\n  const amount = percent(\"ringer\"); note(\"silent mode \" + (type === 1004 ? \"on\" : \"off\"));\n  if (amount > 0) for (const at of RINGER[type]) if (at) after(at, () => tap(taps.strong, amount)); else tap(taps.strong, amount);\n  return true;\n}\nfunction untouched(orig, args = []) { const was = ours; ours = true; try { orig(...args); } finally { ours = was; } }\nfunction boosted(kind, intensity, orig) {\n  note(\"tap: \" + kind);\n  if (!play(kind, intensity)) untouched(orig);\n}\nconst free = () => ours || !on;\nconst IMPACT = \"UIImpactFeedbackGenerator\";\nlisten(IMPACT, \"impactOccurred\", (self, orig) => { if (free()) orig(); else boosted(kindOf(self), 1, orig); });\nlisten(IMPACT, \"impactOccurredWithIntensity:\", (self, orig, i) => { if (free()) orig(); else boosted(kindOf(self), i, orig); });\nlisten(IMPACT, \"impactOccurredAtLocation:\", (self, orig) => { if (free()) orig(); else boosted(kindOf(self), 1, orig); });\nlisten(IMPACT, \"impactOccurredWithIntensity:atLocation:\", (self, orig, i) => { if (free()) orig(); else boosted(kindOf(self), i, orig); });\nfor (const sel of [\"selectionChanged\", \"selectionChangedAtLocation:\"])\n  listen(\"UISelectionFeedbackGenerator\", sel, (self, orig) => { if (free()) orig(); else boosted(\"tick\", 1, orig); });\n\n// The private ones. Success, warning and error are little melodies and stay as they are.\nlet letGo = false;                           // a held icon: the finger goes up again\nlisten(\"_UIClickFeedbackGenerator\", \"pressedUpAtLocation:\", (self, orig) => { letGo = true; try { orig(); } finally { letGo = false; } });\nconst PRIVATE = [\n  [/Notification/, null], [/Click|Button/, () => letGo ? \"light\" : \"heavy\"], [/Selection|Slider|Snapping|Modulation/, () => \"tick\"],\n  [/Keyboard|Edge/, () => \"light\"], [/Impact/, self => kindOf(self)], [/./, () => \"medium\"],\n];\nconst direct = listen(\"UINotificationFeedbackGenerator\", \"_privateNotificationOccurred:\", (self, orig, type) => {\n  if (free()) return orig();\n  if (RINGER[type] && ringer(type)) return;\n  note(\"event \" + type + \": left as it is\"); untouched(orig);\n});\nif (!direct) listen(\"SBRingerControl\", \"_playSoundForRingerMuted:\", (self, orig, muted) => { if (free() || !ringer(muted ? 1004 : 1005)) orig(); });\nfunction any(self, orig, feedback) {\n  if (free() || !feedback) return orig();\n  const name = (/[A-Za-z_]\\w*/.exec(String(self)) || [\"?\"])[0], kind = PRIVATE.find(([pattern]) => pattern.test(name))[1];\n  note(name + (kind ? \"\" : \": left as it is\"));\n  if (kind) boosted(kind(self), 1, orig); else orig();\n}\n// The name of the method on iOS 26.1, and what it was called before. One of them is enough.\nconst PLAY = [\"_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:\", \"_playFeedback:atLocation:\", \"_playFeedback:withMinimumIntervalPassed:since:atLocation:\"];\nconst central = PLAY.filter(sel => listen(\"UIFeedbackGenerator\", sel, any)).length;\n\n// ---- new taps, where iOS has none ----\n// Each has a switch, and one slider sets how strong they are. `gap` keeps a burst of calls from becoming a buzz.\nconst last = {};\nfunction extra(key, share, strong, gap = 80) {\n  if (!on || !taps || !pref(key)) return false;\n  const now = Date.now(), amount = percent(\"extra\") * share;\n  if (now - (last[key] || 0) < gap) return false;\n  last[key] = now; note(\"new tap: \" + key);\n  if (amount > 0) tap(strong ? taps.strong : taps.soft, amount);\n  return amount > 0;\n}\nconst quietly = (what, fn) => { try { return fn(); } catch (e) { note(what + \" failed: \" + e); return null; } };\n\n// The Home Screen and folders with more than one page. iOS changes the page when it is half way in.\nlisten(\"SBFolderController\", \"folderView:currentPageIndexDidChange:\", (self, orig) => { orig(); extra(\"pages\", 0.85, false); });\n// Every step, also while a button is held.\nfor (const sel of [\"increaseVolume\", \"decreaseVolume\"]) listen(\"SBVolumeControl\", sel, (self, orig) => { orig(); extra(\"volume\", 0.55, true, 120); });   // one firm tick per press, not a buzz while held\n\n// Not for what has a tap of its own (Face ID, Siri, Silent Mode, the flashlight), nor for the dot of the camera.\nconst OWN = /IdentifierLock|SBLock|AssistantIsland|Ringer|RecordingIndicator|Flashlight/;\nfunction nameOf(controller) {\n  const provider = has(controller, \"elementViewProvider\") ? controller.elementViewProvider() : null;\n  return String(provider) + (has(provider, \"elementIdentifier\") ? \" \" + provider.elementIdentifier() : \"\");\n}\nlisten(\"SBSystemApertureContainerView\", \"setElementViewController:\", (self, orig, next) => {\n  const before = on && pref(\"island\") ? quietly(\"the island\", () => self.elementViewController()) : null;\n  orig();\n  if (!on || !pref(\"island\") || !!before === !!next) return;\n  quietly(\"the island\", () => { if (!OWN.test(nameOf(next || before))) extra(\"island\", next ? 1 : 0.6, false, 500); });\n});\n\n// Charger: iOS calls ACPowerChanged when power is connected or removed; the battery state says which way.\nlet plugged = null;\nfunction charging() {\n  const device = cls(\"UIDevice\").currentDevice();\n  try { if (!device.isBatteryMonitoringEnabled()) device.setBatteryMonitoringEnabled_(true); } catch (e) {}\n  return Number(device.batteryState()) > 1;             // 1 unplugged, 2 charging, 3 full\n}\nlisten(\"SBUIController\", \"ACPowerChanged\", (self, orig) => {\n  orig();\n  if (!on || !pref(\"charger\")) return;\n  let now; try { now = charging(); } catch (e) { note(\"charger failed: \" + e); return; }\n  const was = plugged; plugged = now;\n  if (was === null || was === now) return;\n  if (extra(\"charger\", 1, true, 300) && now) after(0.14, () => { if (on) tap(taps.strong, percent(\"extra\")); });\n});\n// Locking the phone: on the side-button press itself, and on auto-lock when the screen times out. The 300 ms gap keeps\n// a button press that then locks from tapping twice.\nlisten(\"SBLockHardwareButtonActions\", \"performSinglePressAction\", (self, orig) => { orig(); extra(\"lock\", 1, true, 300); });\nlisten(\"SBLockScreenManager\", \"lockUIFromSource:withOptions:completion:\", (self, orig) => { orig(); extra(\"lock\", 1, true, 300); });\n\n// ---- settings ----\nlet round = 0, strength = null;\nfunction sample() {\n  if (!on || !taps || !pref(\"sample\")) return;\n  const mine = ++round;                      // only the last change counts while a slider moves\n  const before = strength; strength = percent(\"extra\");\n  if (before !== null && before !== strength) return after(0.4, () => { if (mine === round && on && strength > 0) tap(taps.soft, strength); });\n  [\"light\", \"medium\", \"heavy\"].forEach((kind, i) => after(0.4 + i * 0.6, () => { if (mine === round && on) play(kind, 1); }));\n}\nonPrefs(sample);\nonSwitch(value => { on = !!value; round++; sample(); });\n\nafter(1, () => {\n  const make = style => cls(IMPACT).alloc().initWithStyle_(style);\n  taps = { soft: make(MEDIUM), strong: make(HEAVY) };\n  log(\"Haptic Boost\", VERSION, \"ready on\", device.model, device.system + \",\", placed.length, \"hooks\" + (refused.length ? \", not on this iOS: \" + refused.join(\", \") : \"\"));\n  if (pref(\"details\") || !central) for (const name of [\"UIFeedbackGenerator\", \"_UIFeedback\", \"_UIFeedbackEngine\"]) {\n    const c = cls(name); log(name + \":\", has(c, \"_shortMethodDescription\") ? String(c.call(\"_shortMethodDescription\")).slice(0, 6000) : \"not found\");\n  }\n  try { plugged = charging(); } catch (e) {}\n  sample();\n});\n"
+}

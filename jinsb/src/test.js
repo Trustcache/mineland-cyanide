@@ -56,7 +56,9 @@ w = start({}, ["_privateNotificationOccurred:"]); assert.equal(w.take(() => w.ho
 // the new taps
 const call = (w, key, ...a) => { w.hooks[key]({}, () => {}, ...a); }, one = (w, key, ...a) => w.take(() => call(w, key, ...a));
 const PAGE = "SBFolderController folderView:currentPageIndexDidChange:", UP = "SBVolumeControl increaseVolume", DOWN = "SBVolumeControl decreaseVolume", AC = "SBUIController ACPowerChanged", LOCK = "SBLockScreenManager lockUIFromSource:withOptions:completion:", HOLD = "SBSystemApertureContainerView setElementViewController:";
-w = start({ extra: 100 }); assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), one(w, DOWN), one(w, LOCK)], [[[1, 0.85]], [[2, 1]], [[2, 1]], [[2, 1]]]);      // volume and lock are strong taps
+const LOCKBTN = "SBLockHardwareButtonActions performSinglePressAction";
+w = start({ extra: 100 }); assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), one(w, DOWN), one(w, LOCKBTN)], [[[1, 0.85]], [[2, 0.55]], [[2, 0.55]], [[2, 1]]]);      // volume a firm tick, lock a strong tap on the button
+assert.deepEqual(w.take(() => { call(w, LOCKBTN); call(w, LOCK); }), [[2, 1]]);      // button then auto-lock within the gap = one tap
 assert.equal(w.take(() => { call(w, UP); call(w, UP); }).length, 1);      // no buzz
 const ac = () => one(w, AC);      // startup read set the baseline (unplugged); a real change taps
 world.battery = 2; assert.deepEqual([ac(), ac()], [[[2, 1], [2, 1]], []]); world.battery = 1; assert.deepEqual([ac(), ac()], [[[2, 1]], []]); world.battery = 1;
@@ -64,7 +66,7 @@ const act = id => { const p = { toString: () => "<Provider: 0x1>", call: () => t
 const box = { vc: null, elementViewController: () => box.vc }, put = vc => w.take(() => { w.hooks[HOLD](box, () => { box.vc = vc; }, vc); w.wait(1); });
 const song = act("NowPlaying"), lock = act("systemApertureElementIdentifierLock"); assert.deepEqual([put(song), put(song), put(act("Timer")), put(null), put(null), put(lock), put(null)], [[[1, 1]], [], [], [[1, 0.6]], [], [], []]);
 w.values.island = false; assert.deepEqual([put(song), put(null)], [[], []]);
-for (const key of ["pages", "volume", "charger", "lock"]) w.values[key] = false; world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), ac(), one(w, LOCK)], [[], [], [], []]); world.battery = 1;
+for (const key of ["pages", "volume", "charger", "lock"]) w.values[key] = false; world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, UP), ac(), one(w, LOCKBTN)], [[], [], [], []]); world.battery = 1;
 w = start({ extra: 0 }); world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), ac()], [[], []]); world.battery = 1; w = start(); w.flip(false); world.battery = 2; assert.deepEqual([one(w, PAGE, {}, 1), one(w, DOWN), ac(), one(w, LOCK), put(song)], [[], [], [], [], []]); box.vc = null; world.battery = 1;
 w = start({ double: false }); w.values.extra = 90; w.change(); assert.deepEqual(w.take(() => w.wait(2)), [[1, 0.9]]); w.change(); assert.equal(w.take(() => w.wait(3)).length, 3);      // its slider plays only the new tap
 assert(!w.logs.some(l => /failed/.test(l)), w.logs.join("\n"));
