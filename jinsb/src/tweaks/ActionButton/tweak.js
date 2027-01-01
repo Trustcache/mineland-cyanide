@@ -1,0 +1,110 @@
+// Action Button for jinsb, iOS 27, by Trustcache. One tweak that owns the Action Button: one press, two presses, and a
+// special case for the AirPods. Replaces RealActionButton (remove that one).
+//
+// - One press: if the AirPods are connected, switch them between Noise Cancellation and Transparency. If not, do the
+//   one-press action you set (Screenshot, Flashlight, open an App, run a Shortcut, or Nothing).
+// - Two presses: the two-press action you set.
+// - Hold: whatever iOS is set to do (we don't touch it).
+//
+// The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
+// thing instead of iOS's. Nothing is stored; a respring undoes it.
+
+const VERSION = "0.1.0", BUTTON = "SBActionHardwareButton";
+const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
+function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
+let on = true, told = false;
+
+// ---- the actions ----
+let shotManager = null, torch = null;
+function screenshot() {
+  const Data = cls("SBScreenshotManagerDataSource"), Mgr = cls("SBScreenshotManager");
+  if (!Data || !Mgr) return log("no screenshot manager here");
+  shotManager = Mgr.alloc().initWithDataSource_(Data.alloc().init());   // kept in shotManager so it lives long enough to save
+  shotManager.saveScreenshots();
+}
+function flashlight() {
+  const Flash = cls("AVFlashlight");
+  if (!Flash || !Flash.call("hasFlashlight")) return log("no flashlight here");
+  if (!torch) torch = Flash.alloc().init();
+  const level = Number(torch.flashlightLevel());
+  torch.setFlashlightLevel_withError_(level > 0 ? 0 : 1, 0);
+}
+function workspace() { const W = cls("LSApplicationWorkspace"); return W && has(W, "defaultWorkspace") ? W.defaultWorkspace() : null; }
+function openApp(id) { const w = workspace(); if (w && id) w.openApplicationWithBundleID_(id); else log("no app id set"); }
+function runShortcut(name) {
+  const w = workspace(), URL = cls("NSURL");
+  if (!w || !URL || !name) return log("no shortcut name set");
+  const url = URL.URLWithString_("shortcuts://run-shortcut?name=" + encodeURIComponent(name));
+  if (has(w, "openURL:withOptions:error:")) w.openURL_withOptions_error_(url, null, 0);
+  else if (has(w, "openSensitiveURL:withOptions:error:")) w.openSensitiveURL_withOptions_error_(url, null, 0);
+}
+function perform(action, value) {
+  if (action === "Screenshot") return attempt("screenshot", screenshot);
+  if (action === "Flashlight") return attempt("flashlight", flashlight);
+  if (action === "App") return attempt("app", () => openApp(value));
+  if (action === "Shortcut") return attempt("shortcut", () => runShortcut(value));
+  // "Nothing": nothing
+}
+
+// ---- AirPods: switch Noise Cancellation <-> Transparency ----
+function items(array) {
+  const out = [];
+  if (!has(array, "count")) return out;
+  const n = Number(array.count());
+  for (let i = 0; i < n && i < 12; i++) out.push(array.objectAtIndex_(i));
+  return out;
+}
+function airpods() {
+  const Context = cls("AVOutputContext");
+  if (!Context) { if (!told) { told = true; log("no AVOutputContext, so AirPods control is off"); } return null; }
+  for (const getter of ["sharedSystemAudioContext", "sharedAudioPresentationOutputContext"]) {
+    if (!has(Context, getter)) continue;
+    const context = Context.call(getter);
+    if (!context) continue;
+    const devices = [];
+    if (has(context, "outputDevice") && context.outputDevice()) devices.push(context.outputDevice());
+    if (has(context, "outputDevices")) for (const d of items(context.outputDevices())) devices.push(d);
+    for (const device of devices) {
+      if (!has(device, "availableBluetoothListeningModes")) continue;
+      if (items(device.availableBluetoothListeningModes()).length) return device;
+    }
+  }
+  return null;
+}
+function switchAirpods() {
+  const device = attempt("the AirPods", airpods);
+  if (!device) return false;
+  const modes = items(device.availableBluetoothListeningModes()), find = re => modes.find(m => re.test(String(m)));
+  const nc = find(/NoiseCancell/i), clear = find(/Transparen/i), off = pref("off") ? find(/\bOff\b|ListeningModeOff|Normal/i) : null;
+  if (!nc || !clear) { log("AirPods have no Noise Cancellation or Transparency to switch"); return true; }
+  const current = has(device, "currentBluetoothListeningMode") ? String(device.currentBluetoothListeningMode()) : "";
+  const target = off ? (/NoiseCancell/i.test(current) ? clear : /Transparen/i.test(current) ? off : nc)
+                     : (/NoiseCancell/i.test(current) ? clear : nc);
+  attempt("the switch", () => {
+    if (has(device, "setCurrentBluetoothListeningMode:error:")) device.setCurrentBluetoothListeningMode_error_(target, 0);
+    else if (has(device, "setCurrentBluetoothListeningMode:")) device.setCurrentBluetoothListeningMode_(target);
+  });
+  log("AirPods switched to", String(target).replace(/.*ListeningMode/, ""));
+  return true;
+}
+
+// ---- one press vs two ----
+let count = 0, token = 0;
+function onePress() { if (pref("airpods") && attempt("AirPods", switchAirpods)) return; perform(pref("single"), pref("singleValue")); }
+function twoPresses() { perform(pref("double"), pref("doubleValue")); }
+function press() {
+  count++;
+  if (count >= 2) { count = 0; token++; return attempt("two presses", twoPresses); }   // the second press: act now, cancel the wait
+  const mine = ++token, delay = clamp(pref("delay"), 0.15, 0.8);
+  after(delay, () => { if (mine === token && on) { count = 0; attempt("one press", onePress); } });
+}
+
+let placed = 0;
+if (hook(BUTTON, "_performActionForEvent:interactionTime:", (self, orig, event, time) => {
+  if (on && Number(event) === 2) return press();      // single press: ours, iOS's action is skipped
+  orig();                                              // hold and everything else: iOS does its thing
+})) placed++;
+
+onSwitch(value => { on = !!value; if (!on) { count = 0; token++; } });
+log("Action Button", VERSION, "on", device.model, device.system + ":", placed ? "watching the Action Button" : "could NOT watch the Action Button on this iOS");

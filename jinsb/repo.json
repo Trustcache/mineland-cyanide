@@ -3,14 +3,14 @@
  "description": "Tweaks for jinsb, iOS 27.",
  "packages": [
   {
-   "id": "trustcache.airpodsbutton",
-   "name": "AirPods Button",
+   "id": "trustcache.actionbutton",
+   "name": "Action Button",
    "version": "0.1.0",
    "author": "Trustcache",
-   "description": "One press of the Action Button switches the AirPods between Noise Cancellation and Transparency while they are connected. When they are not connected, the press does its normal action instead (works alongside RealActionButton or the stock Action Button).",
+   "description": "Remaps the Action Button: one press, two presses, and a special case for AirPods. One press switches the AirPods between Noise Cancellation and Transparency when connected, otherwise it does the action you set. Replaces RealActionButton.",
    "section": "System",
-   "file": "packages/trustcache.airpodsbutton-0.1.0.json",
-   "sha256": "72d70cd55ff21b7135e81f92c0ccddcc3d332ab178ae050177ddfd1f31726c14"
+   "file": "packages/trustcache.actionbutton-0.1.0.json",
+   "sha256": "60c5b5a5230b39bbd4bbbd4647ebb3bed29b6b9dda5ae0042539f19ffd8a22a6"
   },
   {
    "id": "trustcache.hapticboost",
@@ -26,13 +26,13 @@
   {
    "id": "trustcache.liquidisland",
    "name": "i-shaped",
-   "version": "2.8.0",
+   "version": "2.9.0",
    "author": "34306, Duy Tran Khanh, Trustcache",
    "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with Apple's Liquid Glass behind everything the Dynamic Island shows. Remove i-shaped in Cyanide and respring before the first use.",
    "section": "Dynamic Island",
    "only": "bar",
-   "file": "packages/trustcache.liquidisland-2.8.0.json",
-   "sha256": "06b31a78dc5f9fe3001582aa7e5d917d9eb4f9ceebcc9e0df41a6777dd38319d",
+   "file": "packages/trustcache.liquidisland-2.9.0.json",
+   "sha256": "16975ceb55c1ab0b1bde746f062b26313a9c57f440ce3ee8a7f0459c0d38f877",
    "icon": "icons/trustcache.liquidisland.png"
   }
  ],

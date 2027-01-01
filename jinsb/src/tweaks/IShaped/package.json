@@ -1,7 +1,7 @@
 {
   "id": "trustcache.liquidisland",
   "name": "i-shaped",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "author": "34306, Duy Tran Khanh, Trustcache",
   "section": "Dynamic Island",
   "only": "bar",
@@ -65,6 +65,12 @@
       "default": true
     },
     {
+      "key": "dot",
+      "title": "Glass Behind the Mic/Camera Dot (Experimental)",
+      "kind": "switch",
+      "default": false
+    },
+    {
       "key": "three",
       "title": "iPhone 18 Pro Max Island (3 Activities)",
       "kind": "switch",
@@ -105,6 +111,10 @@
     {
       "kind": "note",
       "title": "Dark Icons: turns the island's content dark so white icons stay readable on light wallpapers. It darkens album art too."
+    },
+    {
+      "kind": "note",
+      "title": "Glass Behind the Dot: tries to put glass behind the green/orange recording dot instead of the black pill. iOS may force the black back — if it stays black, it can't be changed."
     }
   ]
 }
