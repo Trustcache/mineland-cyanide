@@ -1,7 +1,7 @@
 {
   "id": "trustcache.liquidisland",
   "name": "i-shaped",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "author": "34306, Duy Tran Khanh, Trustcache",
   "section": "Dynamic Island",
   "only": "bar",
