@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.0.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.1.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), search: !!pref("search"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -119,8 +119,7 @@ const clean = has(cls(ELEMENT), "instancesRespondToSelector:") && !!cls(ELEMENT)
 if (clean) always(ELEMENT, SHADOW, 0);
 else log("no", SHADOW, "so everything in the island gets the colour filter");
 
-// Most activities have no background. The bars of the music player, the big flashlight and the face of Face ID have a
-// black one, so these get a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
+// Most activities have no background. The bars of the music player and the big flashlight have a black one, so these get a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
 // opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
 // 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
 const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i, LOCK = /SBLock/;
@@ -137,46 +136,72 @@ function filter(light = 1) {
   return clearers[light];
 }
 const filters = (use, light = 1) => use && filter(light) ? [filter(light)] : null;
-// Unlocking shows the face, which iOS draws as a "secure flip book", pictures with a black background, and then a soft
-// glowing orb, which has no background and breaks up under the filter. So only the view of the face gets it, and a
-// lighter one. Its name is not the same on every iOS: it is the view with the flip book, or else a small square.
-const BOOK = /FlipBook/i, FACE = /SecureFaceID|FaceIDView/i;
-const size = text => { const m = /frame = \((\S+) (\S+); (\S+) (\S+)\)/.exec(text); return m ? [Number(m[3]), Number(m[4])] : [0, 0]; };
-const trees = { yes: 0, no: 0 };
-function findFace(root) {
-  const found = { book: [], name: [], square: [] }, tree = [], queue = [[root, 0]];
-  while (queue.length && tree.length < 90) {
-    const [view, depth] = queue.shift(), text = String(view), [w, h] = size(text), kind = (/^<([^:;]+)/.exec(text) || ["", "?"])[1];
-    const kids = view.subviews() || [], layers = (view.layer().sublayers() || []).slice(0, 8).map(String);
-    const book = BOOK.test(text) || (layers.length > kids.length && layers.some(layer => BOOK.test(layer)));       // a layer of its own
-    if (book) found.book.push(view);
-    if (FACE.test(kind)) found.name.push(view);
-    if (!kids.length && Math.abs(w - h) < 1 && w > 20 && w < 33) found.square.push(view);
-    tree.push(depth + " " + kind + " " + Math.round(w) + "x" + Math.round(h) + (book ? " BOOK" : ""));
-    for (const kid of kids) queue.push([kid, depth + 1]);
+// Unlocking shows the face and then a soft glowing orb. Both are one Core Animation package, and a filter over it breaks
+// the orb up. The black square of the face is a layer in the package with a black background, so that one is taken away.
+// If a package has no such layer, the filter is used after all, and only until the state changes to "success".
+const TRAILING = "SBLockElementTrailingContentView", DONE = "ishapedFace", SUCCESS = -1, SET_STATE = "setState:animated:completion:";
+const kindOf = thing => (/^<?([\w.]+)/.exec(String(thing)) || ["", "?"])[1];
+// "UIExtendedGrayColorSpace 0 1", or "<CGColor 0x1> [<CGColorSpace 0x2> (kCGColorSpaceICCBased; ...)] ( 0 0 0 1 )"
+function isBlack(color) {
+  const text = String(color).trim(), inner = /\(([-\d.e\s]+)\)\s*$/.exec(text);
+  const parts = (inner ? inner[1].trim() : text.replace(/^\S+\s+/, "")).split(/\s+/).map(Number), alpha = parts.pop();
+  return alpha > 0.5 && parts.length > 0 && parts.every(part => part >= 0 && part < 0.03);
+}
+function trailing(root) {
+  const queue = [root];
+  for (let seen = 0; queue.length && seen < 60; seen++) {
+    const view = queue.shift();
+    if (kindOf(view) === TRAILING) return view;
+    queue.push(...(view.subviews() || []));
   }
-  const how = ["book", "name", "square"].find(key => found[key].length);
-  if (how ? !trees.yes++ : ++trees.no < 4) log("Face ID found by", how || "nothing", "in", tree.join(", "));
-  return how ? found[how] : [];
+  return null;
 }
-let faces = [];
+let taken = [], timed = null, trees = 0;
 function face(root) {
-  const list = findFace(root);
-  for (const view of list) view.layer().setFilters_(filters(on, 2));
-  if (list.length) faces = list;
-  return list.length > 0;
+  const view = trailing(root), packages = view ? view.subviews() || [] : [];
+  if (!packages.length) return false;
+  for (const one of packages) {
+    const top = one.layer();
+    if (top.valueForKey_(DONE)) continue;
+    const queue = [[top, 0]], tree = []; let found = 0;
+    while (queue.length && tree.length < 150) {
+      const [layer, depth] = queue.shift(), back = layer.backgroundColor(), color = back ? Color.colorWithCGColor_(back) : null, box = layer.bounds();
+      const black = !!color && isBlack(color);
+      if (black) { taken.push([layer, color, top]); layer.setBackgroundColor_(null); found++; }
+      if (trees < 2) tree.push(depth + " " + kindOf(layer) + " " + String(layer.name() || "-") + " " + Math.round(box[2]) + "x" + Math.round(box[3]) + (color ? " [" + String(color) + "]" : "") + (/contents = /.test(String(layer.debugDescription())) ? " picture" : "") + (black ? " TAKEN" : ""));
+      else tree.push("");
+      for (const sub of layer.sublayers() || []) queue.push([sub, depth + 1]);
+    }
+    top.setValue_forKey_(found ? "clear" : "filter", DONE);
+    if (trees++ < 2) log("Face ID:", found, "black layer(s) in", tree.join(", "));
+  }
+  // nothing black in the package that is there now
+  const needs = packages.some(one => one.layer().valueForKey_(DONE) === "filter");
+  timed = needs && stateHook ? root : null;
+  if (timed) timed.layer().setFilters_(filters(on, 2));
+  return true;
 }
-// The face can be made a moment after the lock shows.
+function giveBack() {
+  for (const [layer, color, top] of taken) attempt("the face", () => { layer.setBackgroundColor_(color.CGColor()); top.setValue_forKey_(null, DONE); });
+  taken = [];
+  if (timed) timed.layer().setFilters_(null);
+  timed = null;
+}
+const stateHook = !!cls(TRAILING) && hook(TRAILING, SET_STATE, (self, orig, state) => {
+  orig();
+  if (timed) attempt("the face", () => timed.layer().setFilters_(filters(on && state !== SUCCESS, 2)));
+});
+// The package can be made a moment after the lock shows.
 function watchFace(root) {
   let done = attempt("the face", () => face(root));
-  for (const time of [0.15, 0.5, 1.2, 2.5]) after(time, () => { if (on && !done) done = attempt("the face", () => face(root)); });
+  for (const time of [0.05, 0.15, 0.4, 1, 2.5]) after(time, () => { if (on && !done) done = attempt("the face", () => face(root)); });
 }
 const known = [];
 function activity(controller) {
   if (!controller || !clean) return;
   const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
   const names = [];
-  if (provider) names.push(String(provider).slice(0, 60).replace(/^<|[:;]? ?0x.*$/g, ""));     // its class
+  if (provider) names.push(kindOf(provider));
   for (const thing of [provider, has(provider, "element") ? provider.element() : null])
     for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) names.push(String(thing.call(key)));
   const name = [...new Set(names)].join(" ") || "something without a name", dark = BLACK.test(name);
@@ -278,12 +303,25 @@ function dress(container, animated, again) {
   if (notes < 12) { notes++; log(full ? "island in use" : "island empty"); }
 }
 
+// ---- Search and Siri ----
+// Closed, they shrink into a black pill. iOS leaves that on the screen for 0.7 s more, because its own black pill is
+// meant to be there, and only then hides the window. Here the window fades as soon as that wait begins, by the same
+// method. Opening it again makes the window visible, as always.
+const STAGE = "SBAssistantIslandStageController", CLOSED = "_updateResidentInactive", WINDOW = "_setHostWindowAlpha:";
+function stageClosed(stage) {
+  if (!opt.look || !opt.search || !has(stage, "isResidentInactive") || !has(stage, WINDOW) || !stage.isResidentInactive()) return;
+  View.beginAnimations_context_(null, null);
+  View.setAnimationDuration_(0.15);
+  attempt("Search", () => stage.call(WINDOW, 0));
+  View.commitAnimations();
+}
+
 // ---- everything ----
 function apply() {
   read();
   const found = parts(), containers = views(CONTAINER);
   shape(found);
-  for (const view of faces) attempt("the face", () => view.layer().setFilters_(filters(on && clean, 2)));
+  if (!on) giveBack();
   for (const container of containers) attempt("a bubble", () => {
     content(container);
     activity(container.elementViewController());
@@ -304,8 +342,9 @@ else {
     if (next && !(before && before.isEqual_(next))) attempt("an activity", () => activity(next));
     attempt("a bubble", () => dress(self, true, false));
   });
+  const searching = !!cls(STAGE) && hook(STAGE, CLOSED, (self, orig) => { orig(); if (on) attempt("Search", () => stageClosed(self)); });
   const found = apply();
-  log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following" : "NOT following");
+  log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following," : "NOT following,", searching ? "Search too" : "Search not found");
   if (!Glass) log("there is no Liquid Glass on this iOS, so the tint is used");
   let last = 0;
   onPrefs(() => { const mine = ++last; after(0.15, () => { if (mine === last && on) apply(); }); });

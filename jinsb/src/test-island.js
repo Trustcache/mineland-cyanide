@@ -27,7 +27,7 @@ const owner = (cls, keys, kids = [], extra = {}) => { const o = obj(cls, { viewI
 
 const element = (client, wrapped) => { const e = obj("Element", { clientIdentifier: () => client, elementIdentifier: () => "one" }), c = obj("Controller", { elementViewProvider: () => wrapped ? obj("Provider", { element: () => e }) : e, view: () => c.s.view }, { view: view() }); return c; };
 const filtered = c => c.s.view.s.layer.s.filters;
-function phone({ old = false, noGlass = false, split = false, missing = null } = {}) {
+function phone({ noState = false, old = false, noGlass = false, split = false, missing = null } = {}) {
     const bubble = () => { const keys = { rotatingContentView: view(), blobEnablingBlackFillView: view(), contentBorderView: view() };
         const c = view("SBSystemApertureContainerView", { elementViewController: () => c.s.vc, "valueForKey:": k => { assert(k in keys, k); return keys[k]; } }); c.s.vc = null; c.s.keys = keys; return c; };
     const settings = obj("Settings", { "setContentBorderEnabled:": x => { settings.s.border = x; } }, { border: true });
@@ -37,12 +37,12 @@ function phone({ old = false, noGlass = false, split = false, missing = null } =
     const win = (cls, root = null) => view(cls, { rootViewController: () => root });
     const between = owner("UIViewController", {}, [island]), A = "SBSystemApertureWindow", bars = [win("SBRecordingIndicatorWindow"), win("SBStatusBarWindow")];
     const all = [win("UIWindow"), win(A, between), ...bars, win(A, between)], top = win(A, curtain); if (!split) all.push(top);
-    return { bubbles: [bubble()], bubble, settings, island, curtain, bars, all, old, scenes: [obj("Scene", { windows: () => [top] }), obj("Other")], noGlass };
+    return { bubbles: [bubble()], bubble, settings, island, curtain, bars, all, old, noState, scenes: [obj("Scene", { windows: () => [top] }), obj("Other")], noGlass };
 }
-const names = ["UIGlassEffect", "UIColor", "UIView", "CAGainMapLayer", "SBSystemApertureContainerView", "CABasicAnimation", "SBSystemApertureWindow", "SBSystemApertureViewController", "SBSystemApertureCurtainViewController", "SBRecordingIndicatorWindow", "SBStatusBarWindow", "UIWindow", "UIApplication", "NSValue", "CAFilter", "UICornerConfiguration", "UIBlurEffect", "UIVisualEffectView", "SAUILayoutSpecifyingElementViewController"];
+const names = ["UIGlassEffect", "UIColor", "UIView", "CAGainMapLayer", "SBSystemApertureContainerView", "CABasicAnimation", "SBSystemApertureWindow", "SBSystemApertureViewController", "SBSystemApertureCurtainViewController", "SBRecordingIndicatorWindow", "SBStatusBarWindow", "UIWindow", "UIApplication", "NSValue", "CAFilter", "UICornerConfiguration", "SBLockElementTrailingContentView", "SBAssistantIslandStageController", "UIBlurEffect", "UIVisualEffectView", "SAUILayoutSpecifyingElementViewController"];
 function start(sb, prefs = {}) {                         // jinsb opens and injects
-    const values = { ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...prefs }, logs = [], timers = [], gone = []; let hooked, change, flip, block = 0;
-    const statics = { UIGlassEffect: { "effectWithStyle:": s => { assert.equal(s, 1); const g = obj("Glass", { "setTintColor:": c => { g.s.dark = +c.s.a.toFixed(3); } }, { dark: 0 }); return g; } }, UIColor: { "colorWithWhite:alpha:": (w, a) => obj("Color", { CGColor: () => 4097 }, { w, a }) },
+    const values = { ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...prefs }, logs = [], timers = [], gone = [], hooks = {}; let hooked, change, flip, block = 0;
+    const statics = { UIGlassEffect: { "effectWithStyle:": s => { assert.equal(s, 1); const g = obj("Glass", { "setTintColor:": c => { g.s.dark = +c.s.a.toFixed(3); } }, { dark: 0 }); return g; } }, UIColor: { "colorWithCGColor:": c => obj("Color", { description: () => COLORS[c.ptr], CGColor: () => c }), "colorWithWhite:alpha:": (w, a) => obj("Color", { CGColor: () => 4097 }, { w, a }) },
         UIView: { alloc: () => obj("alloc", { "initWithFrame:": () => view() }), "beginAnimations:context:": () => assert.equal(block++, 0), "setAnimationDuration:": () => assert.equal(block, 1), commitAnimations: () => assert.equal(--block, 0) },
         CAGainMapLayer: { layer: () => layer("CAGainMapLayer") }, SBSystemApertureContainerView: { "_defaultCornerRadiusForBounds:inWindow:": () => 62 }, UICornerConfiguration: { "capsuleConfigurationWithMaximumRadius:": r => obj("Corners", {}, { r }) },
         CABasicAnimation: { "animationWithKeyPath:": path => { const a = obj("Animation", { "setFromValue:": v => { a.s.from = v; }, "setToValue:": v => { a.s.to = v; }, "setFillMode:": v => { a.s.fill = v; }, "setRemovedOnCompletion:": v => { a.s.removed = v; } }, { path }); return a; } },
@@ -52,10 +52,10 @@ function start(sb, prefs = {}) {                         // jinsb opens and inje
         UIBlurEffect: { "effectWithBlurRadius:": r => { assert(r > 0 && r <= 20); return obj("Blur", {}, { r }); } }, UIVisualEffectView: { alloc: () => obj("alloc", { "initWithEffect:": e => { const g = view("UIVisualEffectView", { effect: () => g.s.fx, "setEffect:": x => { g.s.fx = x; } }); g.s.fx = e; return g; } }) } };
     statics.SAUILayoutSpecifyingElementViewController = { "instancesRespondToSelector:": sel => { assert.equal(sel, "setSensorObscuringShadowProgress:"); return !sb.old; } };
     const env = { always: (c, sel, x) => { assert.deepEqual([c, sel, x, sb.old], ["SAUILayoutSpecifyingElementViewController", "setSensorObscuringShadowProgress:", 0, false]); sb.still = true; }, cls: n => { assert(names.includes(n), n); if (n === "UIGlassEffect" && sb.noGlass) return null; const c = obj("class", statics[n] || {}); c.name = n; return wrap(c); }, views: n => { if (n === "LAUISecureFaceIDView") return (sb.faces || []).map(wrap); assert.equal(n, "SBSystemApertureContainerView"); return sb.bubbles.map(wrap); },
-        log: (...a) => logs.push(a.join(" ")), device: { model: "iPhone18,4", system: "27.0.1" }, pref: k => { assert(k in values, k); return values[k]; }, hook: (c, s, f) => { assert.deepEqual([c, s], ["SBSystemApertureContainerView", "setElementViewController:"]); hooked = f; return true; },
+        log: (...a) => logs.push(a.join(" ")), device: { model: "iPhone18,4", system: "27.0.1" }, pref: k => { assert(k in values, k); return values[k]; }, hook: (c, s, f) => { if (c === "SBAssistantIslandStageController") { assert.equal(s, "_updateResidentInactive"); hooks[s] = f; return true; } if (c === "SBLockElementTrailingContentView") { assert.equal(s, "setState:animated:completion:"); if (sb.noState) return false; hooks[s] = f; return true; } assert.deepEqual([c, s], ["SBSystemApertureContainerView", "setElementViewController:"]); hooked = f; return true; },
         onPrefs: f => { change = f; }, onSwitch: f => { flip = f; }, after: (s, f) => timers.push(f), whenGone: (o, sel, x) => gone.push(() => raw.get(o).m[sel]()) };
     new Function(...Object.keys(env), pkg.script)(...Object.values(env));
-    return { logs, sb, show: (vc, i = 0) => { const c = sb.bubbles[i], n = sends; const next = vc === 1 ? c.s.vc || element("com.apple.clock") : vc; hooked(wrap(c), () => { c.s.vc = next; }, wrap(next)); return sends - n; }, set: o => { Object.assign(values, o); change(); change(); while (timers.length) timers.shift()(); }, wait: () => { while (timers.length) timers.shift()(); }, flip: v => flip(v), close: () => gone.forEach(f => f()) };
+    return { logs, sb, hooks, show: (vc, i = 0) => { const c = sb.bubbles[i], n = sends; const next = vc === 1 ? c.s.vc || element("com.apple.clock") : vc; hooked(wrap(c), () => { c.s.vc = next; }, wrap(next)); return sends - n; }, set: o => { Object.assign(values, o); change(); change(); while (timers.length) timers.shift()(); }, wait: () => { while (timers.length) timers.shift()(); }, flip: v => flip(v), close: () => gone.forEach(f => f()) };
 }
 const hid = v => "mineland.hide" in v.s.layer.s.anim;
 const frosted = (sb, i = 0) => { const v = sb.bubbles[i].s.subs.find(x => x.s.tag === 7120); return !v ? null : v.s.fx ? v.s.fx.s.r : 0; };
@@ -93,14 +93,26 @@ w.show(text); assert(!filtered(text)); w.show(music); assert(filtered(music) && 
 w = start(phone({ old: true })); w.show(text); w.show(music); check(w.sb, true); w.flip(false); check(w.sb, false);      // names changed: the filter for everything, as before
 w = start(phone()); const light = obj("Controller", { elementViewProvider: () => obj("Flashlight", { elementIdentifier: () => "SBDynamicFlashlightActivityElement" }), view: () => light.s.view }, { view: view() }); w.show(light); assert(filtered(light)); clean(w);
 const nameless = obj("Controller", { view: () => nameless.s.view }, { view: view() }); w.show(nameless); assert(!filtered(nameless)); clean(w);
-// the face of Face ID: only its view gets the filter, not the orb, whatever it is called
-const named = (cls, w, h, kids = [], layers = []) => { const v = view(cls, { subviews: () => v.s.kids, description: () => `<${cls}: 0x12; frame = (1.5 0; ${w} ${h}); layer = <CALayer: 0x3>>` }); v.s.kids = kids; v.s.layer.m.sublayers = () => layers.map(name => obj(name)); return v; };
-for (const [shot, how] of [[named("Unknown", 30, 30, [], ["CASecureFlipBookLayer"]), "book"], [named("LAUISecureFaceIDView", 50, 50), "name"], [named("Unknown", 26, 26), "square"]]) {
-    const orb = named("OrbView", 38, 38), box = named("Box", 40, 40, [orb]), root = named("SAUIElementView", 200, 50, [named("Lock", 12, 15), box]);
-    const lock = obj("Controller", { elementViewProvider: () => obj("SBLockElementViewProvider"), view: () => root });
-    w = start(phone()); w.show(lock); assert(!root.s.layer.s.filters); box.s.kids = [shot, orb]; w.wait(); clean(w); assert(w.logs.some(l => l.startsWith("Face ID found by " + how)), w.logs.join("\n"));
-    for (const v of [root, box, orb]) assert(!v.s.layer.s.filters); assert(shot.s.layer.s.filters); w.show(null); w.flip(false); assert(!shot.s.layer.s.filters); w.flip(true); assert(shot.s.layer.s.filters); clean(w);
-}
+// the face of Face ID: only the black layer in its package goes, not the orb
+var COLORS = { black: "UIExtendedSRGBColorSpace 0 0 0 1", grey: "UIExtendedGrayColorSpace 0 1", cg: "<CGColor 0x281> [<CGColorSpace 0x282> (kCGColorSpaceICCBased; kCGColorSpaceModelRGB; sRGB IEC61966-2.1; extended range)] ( 0 0 0 1 )", white: "<CGColor 0x281> [<CGColorSpace 0x282> (kCGColorSpaceDeviceGray)] ( 1 1 )", clear: "UIExtendedGrayColorSpace 0 0", blue: "UIExtendedSRGBColorSpace 0 0.2 0.9 1" };
+const piece = (color, subs = []) => { const l = layer(); l.s.color = color; l.s.marks = {}; l.m.backgroundColor = () => l.s.color ? { ptr: l.s.color } : 0; l.m["setBackgroundColor:"] = c => { l.s.color = c ? c.ptr : null; };
+    l.m.bounds = () => [0, 0, 52, 52]; l.m.name = () => null; l.m.debugDescription = () => "<CALayer:0x1; position = CGPoint (0 0)>"; l.m.sublayers = () => subs; l.m["valueForKey:"] = k => l.s.marks[k] ?? null; l.m["setValue:forKey:"] = (v, k) => { l.s.marks[k] = v; }; return l; };
+const named = (cls, kids = [], own = null) => { const v = view(cls, { subviews: () => v.s.kids }); v.s.kids = kids; if (own) v.s.layer = own; return v; };
+function lockScreen(colors) { const parts = colors.map(c => piece(c)), pack = named("BSUICAPackageView", [], piece(null, [piece(null, parts)])), tail = named("SBLockElementTrailingContentView", []), root = named("UIView", [named("SAUIElementView", [named("SBUIProudLockIconView"), tail])]);
+    return { parts, pack, tail, root, lock: obj("Controller", { elementViewProvider: () => obj("SBLockElementViewProvider"), view: () => root }) }; }
+let f = lockScreen(["black", "blue", "grey", "clear"]), now = () => f.parts.map(x => x.s.color);
+w = start(phone()); w.show(f.lock); assert(w.hooks["setState:animated:completion:"]); f.tail.s.kids = [f.pack]; w.wait(); clean(w); assert.deepEqual(now(), [null, "blue", null, "clear"]); assert(!f.root.s.layer.s.filters); assert(w.logs.some(l => l.startsWith("Face ID: 2 black layer(s)")), w.logs.join("\n"));
+w.show(null); w.show(f.lock); w.wait(); assert.deepEqual(now(), [null, "blue", null, "clear"]); assert(!f.root.s.layer.s.filters); w.flip(false); assert.deepEqual(now(), ["black", "blue", "grey", "clear"]); w.flip(true); w.wait(); assert.deepEqual(now(), [null, "blue", null, "clear"]); clean(w);
+{ const g = lockScreen(["cg", "white"]); g.tail.s.kids = [g.pack]; w = start(phone()); w.show(g.lock); w.wait(); assert.deepEqual(g.parts.map(x => x.s.color), [null, "white"]); clean(w); }
+// no black layer: the filter until the state is "success"
+f = lockScreen(["blue"]); f.tail.s.kids = [f.pack]; const state = n => w.hooks["setState:animated:completion:"](wrap(f.tail), () => {}, n, true, null);
+w = start(phone()); w.show(f.lock); assert(f.root.s.layer.s.filters); state(-1); assert(!f.root.s.layer.s.filters); state(0); assert(f.root.s.layer.s.filters); w.flip(false); assert(!f.root.s.layer.s.filters); clean(w);
+w = start(phone({ noState: true })); f = lockScreen(["blue"]); f.tail.s.kids = [f.pack]; w.show(f.lock); assert(!f.root.s.layer.s.filters);
+// Search leaves at once when it is closed, and is never hidden while it is open
+const stage = obj("Stage", { isResidentInactive: () => stage.s.closed, "_setHostWindowAlpha:": a => { stage.s.alpha = a; } }, { alpha: 1 });
+const update = closed => { stage.s.closed = closed; w.hooks._updateResidentInactive(wrap(stage), () => { if (!closed) stage.s.alpha = 1; }); return stage.s.alpha; };
+w = start(phone()); assert.match(w.logs.join(), /Search too/); assert.equal(update(true), 0); assert.equal(update(false), 1); assert.equal(update(true), 0); update(false);
+w.set({ search: false }); assert.equal(update(true), 1); w.set({ search: true, look: false }); assert.equal(update(true), 1); w.set({ look: true }); w.flip(false); assert.equal(update(true), 1); w.flip(true); assert.equal(update(true), 0); clean(w);
 // from glass to translucent
 w = start(phone()); w.show(1); assert.equal(frosted(w.sb), null); w.set({ frost: 50 }); assert.equal(frosted(w.sb), 10); assert.deepEqual(behind(w.sb), ["glass", 0.15]); assert.deepEqual(w.sb.bubbles[0].s.subs[0].s.frame, [-3, -3, 203, 43]); assert(w.show(1) <= 5);
 w.show(null); assert.deepEqual([frosted(w.sb), behind(w.sb)], [0, "no glass"]); w.show(1); assert.equal(frosted(w.sb), 10); w.set({ glass: false }); assert.equal(frosted(w.sb), 10); assert.deepEqual(behind(w.sb), ["tint", 0.15, 1.67]); w.show(null); assert.equal(frosted(w.sb), 0);
