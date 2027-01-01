@@ -15,9 +15,9 @@
   {
    "id": "trustcache.flashbright",
    "name": "Flash Brightness",
-   "version": "0.1.0",
-   "file": "packages/trustcache.flashbright-0.1.0.json",
-   "sha256": "2dfdf2cdddb6228724635d3566946583375e031b0a7232f36733473a4ead187e"
+   "version": "0.2.0",
+   "file": "packages/trustcache.flashbright-0.2.0.json",
+   "sha256": "f6326e609dbf3f197652b087b896fa7babe9cdc999cb5238fcae4ea81e141c26"
   },
   {
    "id": "trustcache.hapticboost",

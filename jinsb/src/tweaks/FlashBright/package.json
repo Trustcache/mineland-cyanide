@@ -1,10 +1,42 @@
 {
   "id": "trustcache.flashbright",
   "name": "Flash Brightness",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "prefs": [
-    { "key": "keep", "title": "Keep Flashlight On", "kind": "switch", "default": true },
-    { "key": "level", "title": "Brightness", "kind": "slider", "min": 1, "max": 100, "step": 0.1, "default": 100 },
-    { "key": "note", "kind": "note", "title": "Turns the flashlight on at the set brightness whenever the tweak loads (so it's on after a respring). Opening Camera or another app that uses the torch can take it over; re-inject to restore." }
+    {
+      "key": "keep",
+      "title": "Keep Flashlight On",
+      "kind": "switch",
+      "default": true
+    },
+    {
+      "key": "level",
+      "title": "Brightness",
+      "kind": "slider",
+      "min": 1,
+      "max": 100,
+      "step": 0.1,
+      "default": 100
+    },
+    {
+      "key": "focus",
+      "title": "Focus the Beam (if supported)",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "width",
+      "title": "Beam Width",
+      "kind": "slider",
+      "min": 0,
+      "max": 100,
+      "step": 1,
+      "default": 0
+    },
+    {
+      "key": "note",
+      "kind": "note",
+      "title": "Brightness turns the torch on at the set level whenever the tweak loads. Focus the Beam is the Pro phones' adjustable beam (setBeamWidth); it needs the light on and only works if your device exposes it — 0 = most focused, 100 = widest. Camera or other apps can take over the torch; re-inject to restore."
+    }
   ]
 }

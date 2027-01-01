@@ -1,10 +1,13 @@
 // Flash Brightness — set the torch to an exact brightness (1-100, with decimals) and, if you like, keep it on by default.
 // Uses AVFlashlight: setFlashlightLevel:withError: takes 0.0-1.0 (0 turns it off), so 1-100 maps to level/100.
-const VERSION = "0.1.0";
+// Optional beam focus: the Pro phones' adjustable beam is setBeamWidth:, gated by a gestalt-derived support flag. That flag
+// and the min/max aren't exposed as methods, so we discover the range on-device — beamWidth() after init is the minimum,
+// and we probe upward for the maximum. If nothing above the minimum sticks, the device doesn't expose beam control.
+const VERSION = "0.2.0";
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
-let on = true, torch = null;
+let on = true, torch = null, range = null;
 
 function flash() {
   const Flash = cls("AVFlashlight");
@@ -21,10 +24,33 @@ function lightOff() {
   const t = flash(); if (!t) return;
   attempt("off", () => { if (has(t, "turnPowerOff")) t.turnPowerOff(); else t.setFlashlightLevel_withError_(0, 0); });
 }
-// When on and "keep" is set, hold the torch at the chosen brightness. Otherwise leave it off. Runs at load (so it comes on
-// by default after a respring or inject) and again whenever the brightness or the keep switch changes.
+
+// Work out the beam-width range once, while the torch is on (setBeamWidth: only takes effect when it is). beamWidth() after
+// init is the minimum; grow a test value until it stops "sticking" to find a bound, then binary-search the maximum.
+function beamRange(t) {
+  if (range || !has(t, "setBeamWidth:") || !has(t, "beamWidth")) return range || (range = { ok: false, min: 0, max: 0 });
+  const min = Number(t.beamWidth());
+  const stick = w => { attempt("beam", () => t.setBeamWidth_(w)); return Math.abs(Number(t.beamWidth()) - w) < 1e-3; };
+  let hi = min > 0 ? min : 0.1, last = min;
+  for (let i = 0; i < 20; i++) { const n = hi > 0 ? hi * 2 : 0.1; if (stick(n)) { last = n; hi = n; } else break; }
+  let a = last, b = hi > last ? hi : (last > 0 ? last * 2 : 0.1);
+  if (stick(b)) b = b * 2 || 0.2;
+  for (let i = 0; i < 24; i++) { const mid = (a + b) / 2; if (stick(mid)) a = mid; else b = mid; }
+  range = { ok: a > min + 1e-3, min, max: a };
+  log("beam focus:", range.ok ? ("supported, width range " + min.toFixed(3) + " to " + a.toFixed(3)) : "not exposed on this device");
+  return range;
+}
+function setFocus() {
+  const t = flash(); if (!t) return;
+  const r = beamRange(t); if (!r.ok) return;
+  const width = r.min + clamp(Number(pref("width")), 0, 100) / 100 * (r.max - r.min);   // 0% = narrowest (focused), 100% = widest
+  attempt("focus", () => t.setBeamWidth_(width));
+}
+
+// When on and "keep" is set, hold the torch at the chosen brightness (and focus, if enabled). Otherwise leave it off. Runs at
+// load (so it comes on by default after a respring) and again whenever any setting changes.
 function apply() {
-  if (on && pref("keep")) setBright(bright());
+  if (on && pref("keep")) { setBright(bright()); if (pref("focus")) setFocus(); }
   else lightOff();
 }
 
