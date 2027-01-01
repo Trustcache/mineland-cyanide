@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.2.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.3.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -103,8 +103,18 @@ function shape(found) {
 }
 
 // ---- black to clear ----
-// Icons and pictures of the apps have a black background of their own. A colour filter turns darkness into
-// transparency: alpha = red + green + blue. An activity that leaves fades out with it, instead of into black.
+// When an activity leaves, iOS fades in a black picture over it. On glass that is a black spot, and iOS fades the
+// activity itself as well, so the picture never gets its opacity.
+const ELEMENT = "SAUILayoutSpecifyingElementViewController", SHADOW = "setSensorObscuringShadowProgress:";
+const clean = has(cls(ELEMENT), "instancesRespondToSelector:") && !!cls(ELEMENT).call("instancesRespondToSelector:", SHADOW);
+if (clean) always(ELEMENT, SHADOW, 0);
+else log("no", SHADOW, "so everything in the island gets the colour filter");
+
+// Most activities have no background. The bars of the music player have a black one, so the player gets a colour filter
+// that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
+// opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
+// 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
+const PLAYER = /MediaRemote|NowPlaying|apple\.Music/i;
 let clearer;
 function filter() {
   if (clearer !== undefined) return clearer;
@@ -112,14 +122,25 @@ function filter() {
   const value = cls("NSValue"), kind = cls("CAFilter");
   if (has(value, "valueWithCAColorMatrix:") && kind) {
     const made = kind.filterWithType_("colorMatrix");
-    made.setValue_forKey_(value.valueWithCAColorMatrix_([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0]), "inputColorMatrix");
+    made.setValue_forKey_(value.valueWithCAColorMatrix_([1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 3.5, -3.5]), "inputColorMatrix");
     clearer = made;
   } else log("no colour filter");
   return clearer;
 }
+const filters = use => use && filter() ? [filter()] : null;
+const known = [];
+function activity(controller) {
+  if (!controller || !clean) return;
+  const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
+  const element = has(provider, "clientIdentifier") ? provider : has(provider, "element") ? provider.element() : null;
+  const name = ["clientIdentifier", "elementIdentifier"].map(key => has(element, key) ? String(element.call(key)) : "?").join(" ");
+  const player = PLAYER.test(name);
+  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, player ? "(black to clear)" : ""); }
+  if (player) controller.view().layer().setFilters_(filters(on));
+}
 function content(container) {
   const view = container.valueForKey_("rotatingContentView");
-  if (view) view.layer().setFilters_(on && filter() ? [filter()] : null);
+  if (view) view.layer().setFilters_(filters(on && !clean));
   for (const key of ["blobEnablingBlackFillView", "contentBorderView"]) {
     const black = container.valueForKey_(key);
     if (black) setHidden(black, on);
@@ -167,7 +188,7 @@ const shown = back => opt.glass ? !!back.effect() : back.alpha() > 0;
 const show = (back, full) => { if (opt.glass) back.setEffect_(full ? effect() : null); else back.setAlpha_(full ? 1 : 0); };
 function remove(container, which) { const old = container.viewWithTag_(which); if (old) old.removeFromSuperview(); }
 
-// iOS repeats itself a lot, so an island that is right already costs three messages.
+// iOS repeats itself a lot, so an island that is right already costs five messages.
 let notes = 0;
 function dress(container, animated, again) {
   const full = on && !!container.elementViewController();
@@ -195,6 +216,7 @@ function apply() {
   shape(found);
   for (const container of containers) attempt("a bubble", () => {
     content(container);
+    activity(container.elementViewController());
     if (!on || opt.glass) remove(container, PLAIN);
     if (!on || !opt.glass) remove(container, GLASS);
     if (on) dress(container, false, true);
@@ -204,9 +226,12 @@ function apply() {
 
 if (!cls(CONTAINER) || !Layer) log("there is no Dynamic Island on this iPhone");
 else {
-  const hooked = hook(CONTAINER, "setElementViewController:", (self, orig) => {
+  const hooked = hook(CONTAINER, "setElementViewController:", (self, orig, next) => {
+    const before = on && next ? self.elementViewController() : null;
     orig();
-    if (on) attempt("a bubble", () => dress(self, true, false));
+    if (!on) return;
+    if (next && !(before && before.isEqual_(next))) attempt("an activity", () => activity(next));
+    attempt("a bubble", () => dress(self, true, false));
   });
   const found = apply();
   log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following" : "NOT following");
