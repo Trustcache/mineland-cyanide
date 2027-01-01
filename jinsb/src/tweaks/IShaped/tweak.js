@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.4.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.5.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), ghost: !!pref("ghost"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -49,17 +49,19 @@ function pills(owner, keys) {
     setHidden(view, on);
   }
 }
+// The camera hides the pixel on the phone. Screenshots and recordings leave it out with the value that iOS gives its
+// own layers of this kind. (Opacity has no effect on them.)
+const secret = pixel => { if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(1040); };
 function ownPill(host) {
   const old = host.valueForKey_(KEY), want = on && opt.look;
-  // At 1 % the pixel has the colour of what is behind it. At 0 iOS would leave it out.
-  if (want && old) old.setOpacity_(opt.ghost ? 0.01 : 1);
+  if (want && old) secret(old);
   if (want === !!old) return;
   if (old) { old.removeFromSuperlayer(); host.setValue_forKey_(null, KEY); return; }
   const pill = Layer.layer();
   pill.setRenderMode_(MODE);
   pill.setBounds_([0, 0, PIXEL, PIXEL]);
   pill.setPosition_(SPOT);
-  if (opt.ghost) pill.setOpacity_(0.01);
+  secret(pill);
   host.addSublayer_(pill);
   host.setValue_forKey_(pill, KEY);
 }
@@ -113,11 +115,11 @@ const clean = has(cls(ELEMENT), "instancesRespondToSelector:") && !!cls(ELEMENT)
 if (clean) always(ELEMENT, SHADOW, 0);
 else log("no", SHADOW, "so everything in the island gets the colour filter");
 
-// Most activities have no background. The bars of the music player have a black one, so the player gets a colour filter
-// that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
+// Most activities have no background. The bars of the music player and the big flashlight have a black one, so these get
+// a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
 // opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
 // 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
-const PLAYER = /MediaRemote|NowPlaying|apple\.Music/i;
+const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i;
 let clearer;
 function filter() {
   if (clearer !== undefined) return clearer;
@@ -135,11 +137,12 @@ const known = [];
 function activity(controller) {
   if (!controller || !clean) return;
   const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
-  const element = has(provider, "clientIdentifier") ? provider : has(provider, "element") ? provider.element() : null;
-  const name = ["clientIdentifier", "elementIdentifier"].map(key => has(element, key) ? String(element.call(key)) : "?").join(" ");
-  const player = PLAYER.test(name);
-  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, player ? "(black to clear)" : ""); }
-  if (player) controller.view().layer().setFilters_(filters(on));
+  const names = [];
+  for (const thing of [provider, has(provider, "element") ? provider.element() : null])
+    for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) names.push(String(thing.call(key)));
+  const name = [...new Set(names)].join(" ") || "something without a name", dark = BLACK.test(name);
+  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, dark ? "(black to clear)" : ""); }
+  if (dark) controller.view().layer().setFilters_(filters(on));
 }
 function content(container) {
   const view = container.valueForKey_("rotatingContentView");
