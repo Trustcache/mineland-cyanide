@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.10.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.11.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -263,6 +263,17 @@ function fit(container, back) {
   const most = has(kind, sel) ? Number(kind.call(sel, [0, 0, 1000, 1000], container.window())) : 0;
   back.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_((most > 10 && most < 200 ? most : 44) + more));
 }
+// Glue the glass to the island on every layout pass (frame only, so it stays cheap) instead of leaning on autoresizing.
+// During a morph iOS runs layoutSubviews inside its own animation, so the backing rides that animation exactly and
+// never lags or jumps behind the content. The capsule corner from fit() stays valid as the height changes.
+function track(container) {
+  const box = container.bounds(), more = opt.more, frame = [box[0] - more, box[1] - more, box[2] + 2 * more, box[3] + 2 * more];
+  for (const t of [tag(), opt.frost > 0 ? FROST : null]) {
+    if (t == null) continue;
+    const v = container.viewWithTag_(t);
+    if (v) v.setFrame_(frame);
+  }
+}
 function paint(back) {
   back.setBackgroundColor_(Color.colorWithWhite_alpha_(0, 1 - opt.clear));
   const layer = back.layer(), line = Color.colorWithWhite_alpha_(1, EDGE[1]);
@@ -458,6 +469,7 @@ else {
     if (next && !(before && before.isEqual_(next))) attempt("an activity", () => activity(next));
     attempt("a bubble", () => dress(self, true, false));
   });
+  hook(CONTAINER, "layoutSubviews", (self, orig) => { orig(); if (on) attempt("tracking the island", () => track(self)); });
   const searching = followSearch();
   const found = apply();
   log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following," : "NOT following,", searching ? "Search too" : "Search not found");
