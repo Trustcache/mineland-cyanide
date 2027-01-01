@@ -7,14 +7,14 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.9.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.0.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
   opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
-    outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
+    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 
@@ -198,7 +198,7 @@ function content(container) {
 // ---- what is behind the island: glass, or a plain tint with an outline ----
 // It is in the island's own view, so it grows and shrinks with it, and it is a little bigger on every side: the cameras
 // are as high as the island, so they would cover an edge of the same size. iOS makes one such view for every bubble.
-const GLASS = 7118, PLAIN = 7119, EDGE = [1.67, 0.35];
+const GLASS = 7118, PLAIN = 7119, FROST = 7120, RADIUS = 20, EDGE = [1.67, 0.35];
 const tag = () => opt.glass ? GLASS : PLAIN;
 function effect() {
   const glass = Glass.effectWithStyle_(1);                // 1: clear
@@ -232,8 +232,28 @@ function make(container) {
   container.insertSubview_atIndex_(back, 0);
   return back;
 }
+// From glass to translucent: a blur of any strength under it. Without it, nothing is added.
+const blur = () => cls("UIBlurEffect").effectWithBlurRadius_(RADIUS * opt.frost);
+function frost(container, back) {
+  let under = container.viewWithTag_(FROST);
+  const want = opt.frost > 0 && has(cls("UIBlurEffect"), "effectWithBlurRadius:");
+  if (!want) { if (under) under.removeFromSuperview(); return; }
+  if (!under) {
+    under = cls("UIVisualEffectView").alloc().initWithEffect_(null);
+    under.setTag_(FROST);
+    under.setUserInteractionEnabled_(false);
+    under.setAutoresizingMask_(18);
+    whenGone(under, "removeFromSuperview", 0);
+  }
+  container.insertSubview_belowSubview_(under, back);     // also when what is above it was made again
+  fit(container, under);
+}
 const shown = back => opt.glass ? !!back.effect() : back.alpha() > 0;
-const show = (back, full) => { if (opt.glass) back.setEffect_(full ? effect() : null); else back.setAlpha_(full ? 1 : 0); };
+function show(container, back, full) {
+  const under = opt.frost > 0 ? container.viewWithTag_(FROST) : null;
+  if (under) under.setEffect_(full ? blur() : null);
+  if (opt.glass) back.setEffect_(full ? effect() : null); else back.setAlpha_(full ? 1 : 0);
+}
 function remove(container, which) { const old = container.viewWithTag_(which); if (old) old.removeFromSuperview(); }
 
 // iOS repeats itself a lot, so an island that is right already costs five messages.
@@ -245,15 +265,16 @@ function dress(container, animated, again) {
     if (!full) return;
     content(container);
     back = make(container);
-  } else if (again) { fit(container, back); if (!opt.glass) paint(back); }
+    frost(container, back);
+  } else if (again) { fit(container, back); if (!opt.glass) paint(back); frost(container, back); }
   else if (shown(back) === full) return;
   // Only inside a hook does SpringBoard wait, so only there nothing else can slip into the animation.
   if (animated && has(View, "beginAnimations:context:")) {
     View.beginAnimations_context_(null, null);
     View.setAnimationDuration_(full ? 0.35 : 0.25);
-    attempt("the animation", () => show(back, full));
+    attempt("the animation", () => show(container, back, full));
     View.commitAnimations();
-  } else show(back, full);
+  } else show(container, back, full);
   if (notes < 12) { notes++; log(full ? "island in use" : "island empty"); }
 }
 
@@ -268,6 +289,7 @@ function apply() {
     activity(container.elementViewController());
     if (!on || opt.glass) remove(container, PLAIN);
     if (!on || !opt.glass) remove(container, GLASS);
+    if (!on) remove(container, FROST);
     if (on) dress(container, false, true);
   });
   return found;
