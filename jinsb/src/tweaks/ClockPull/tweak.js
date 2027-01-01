@@ -1,96 +1,76 @@
-// Clock Pull for jinsb, iOS 27, by Trustcache. Notification Center grows out of the status-bar clock.
+// Clock Pull for jinsb, iOS 27, by Trustcache. A Liquid Glass panel grows out of the status-bar clock when you open
+// Notification Center, echoing Apple's own unused "CornerPocket" morph.
 //
-// iOS 27 already has this whole effect built in (Apple called it CornerPocket and shipped it switched off). The switch is
-// a method, _cornerPocketAvailable, that returns NO. This turns it to YES, so iOS draws its own clock morph when you pull
-// Notification Center down. Nothing is written to any system file: a respring undoes everything.
-//
-// If Apple's version does not run on this build, a plain glass bubble that grows from the clock can be used instead.
+// Why a lookalike and not the real thing: iOS 27 has the morph built in, but it only draws it through its own transition
+// transformers. Calling those from a tweak crashes SpringBoard (tested), and the feature's gate is wired to a boot-time
+// feature flag, not something a tweak can flip live. So this draws its own glass panel instead — it never touches Apple's
+// morph, so it can't crash it, and a respring removes it. The panel sits in the status-bar window, which is ABOVE
+// Notification Center, so it is actually visible (the first try drew it behind the panel).
 
-const VERSION = "0.3.1", MANAGER = "SBCoverSheetPresentationManager", SLIDER = "SBCoverSheetSlidingViewController";
+const VERSION = "0.4.0", MANAGER = "SBCoverSheetPresentationManager";
 const Glass = cls("UIGlassEffect"), View = cls("UIView"), Color = cls("UIColor");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const number = (key, lo, hi) => Math.min(hi, Math.max(lo, Number(pref(key)) || 0));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 let on = true;
 
-// ---- Apple's own clock morph ----
-let avail = null, madeSeen = false, moveSeen = false, hasMorph = false, PROG = "_updateClockMorphForProgress:velocity:forPresentationValue:";
-function wantReal() { return on && !!pref("real"); }
-function setupReal() {
-  if (!cls(MANAGER)) return log("no cover sheet manager on this iOS");
-  avail = always(MANAGER, "_cornerPocketAvailable", 1);            // cheap, on every thread, and undone on respring
-  avail(wantReal());
-  // watch iOS build and animate its morph, so the log tells us whether the real path runs
-  hasMorph = hook(SLIDER, "_createClockMorphIfNeeded", (self, orig) => { orig(); if (!madeSeen) { madeSeen = true; log("clock morph: iOS created it"); } });
-  hook(SLIDER, PROG, (self, orig) => { orig(); if (!moveSeen) { moveSeen = true; log("clock morph: iOS is animating it on its own"); } });
-  // NOTE: calling iOS's own morph methods ourselves crashes SpringBoard (they rely on state iOS only sets up inside its own
-  // transition). So we only switch the feature on and let iOS drive it; if iOS won't, use the Fallback Glass Bubble instead.
-  log("Apple clock morph:", avail ? "switched on," : "no switch found,", hasMorph ? "morph code is present" : "morph code NOT present on this iOS");
-}
+const W = device.width, H = device.height, GUESS = [W / 2 - 60, 22, 120, 36], ROOM = [18, 8], CORNER = 46;
 
-// ---- the fallback bubble ----
-const W = device.width, H = device.height, GUESS = [31, 26, 46, 24], ROOM = [14, 7], CORNER = 62;
-let clock = null;
-function findClock() {
-  for (const view of views("STUIStatusBarStringView")) {
-    if (!has(view, "text") || !/^\D{0,2}\d{1,2}\s?[:.]\s?\d{2}/.test(String(view.text()))) continue;
-    const r = view.convertRect_toView_(view.bounds(), null);
-    if (r[2] > 15 && r[0] >= 0 && r[0] + r[2] < W / 2 && r[1] >= 0 && r[1] < 80) return r;
+// The window that holds the status-bar clock. It sits above Notification Center, so anything added here shows over it.
+function topWindow() {
+  for (const name of ["SBStatusBarWindow", "SBRecordingIndicatorWindow"]) {
+    const found = views(name);
+    if (found && found.length) return found[0];
   }
   return null;
 }
-function locate() { const found = attempt("the clock", findClock); if (found) clock = found; return !!found; }
-let bubble = null, last = 0;
-function drop(which) { if (which) attempt("the end", () => which.removeFromSuperview()); if (bubble === which) bubble = null; }
-function play(manager) {
-  const now = Date.now();
-  if (!Glass || now - last < 250) return;
-  const window = has(manager, "coverSheetWindow") ? manager.coverSheetWindow() : null;
-  if (!window) return log("no window for the bubble");
-  last = now;
-  drop(bubble);
-  const box = clock || GUESS, time = number("time", 0.2, 1.2), dark = 1 - number("glassiness", 0, 100) / 100;
-  const effect = Glass.effectWithStyle_(1);
-  if (dark > 0) effect.setTintColor_(Color.colorWithWhite_alpha_(0, dark));
-  const back = cls("UIVisualEffectView").alloc().initWithEffect_(effect), config = cls("UICornerConfiguration");
-  back.setUserInteractionEnabled_(false);
-  back.setFrame_([box[0] - ROOM[0], box[1] - ROOM[1], box[2] + 2 * ROOM[0], box[3] + 2 * ROOM[1]]);
-  if (has(config, "capsuleConfigurationWithMaximumRadius:") && has(back, "setCornerConfiguration:")) back.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_(CORNER));
-  whenGone(back, "removeFromSuperview", 0);
-  window.addSubview_(back);
-  bubble = back;
-  const block = (length, delay, fn) => {
-    View.beginAnimations_context_(null, null);
-    View.setAnimationDuration_(length);
-    if (delay) View.setAnimationDelay_(delay);
-    attempt("the animation", fn);
-    View.commitAnimations();
-  };
-  block(time, 0, () => back.setFrame_([0, 0, W, H]));
-  block(time * 0.5, time * 0.5, () => back.setEffect_(null));
-  after(time + 0.3, () => drop(back));
+// Where the clock is, in screen points.
+function clockRect() {
+  for (const view of views("STUIStatusBarStringView")) {
+    if (!has(view, "text") || !/^\D{0,2}\d{1,2}\s?[:.]\s?\d{2}/.test(String(view.text()))) continue;
+    const r = view.convertRect_toView_(view.bounds(), null);
+    if (r[2] > 15 && r[0] >= 0 && r[0] + r[2] < W && r[1] >= 0 && r[1] < 90) return r;
+  }
+  return null;
 }
 
-// ---- when Notification Center is pulled down (for the fallback only) ----
+let panel = null, busy = 0;
+function drop(which) { if (which) attempt("the end", () => which.removeFromSuperview()); if (panel === which) panel = null; }
+function grow() {
+  const now = Date.now();
+  if (!Glass || !on || now - busy < 200) return;
+  const host = topWindow();
+  if (!host) return log("no status-bar window, so nothing to show");
+  busy = now;
+  drop(panel);
+  const box = attempt("the clock", clockRect) || GUESS;
+  const time = number("time", 0.2, 1.2), dark = 1 - number("glassiness", 0, 100) / 100, drops = number("size", 30, 100) / 100;
+  const effect = Glass.effectWithStyle_(1);
+  if (dark > 0) effect.setTintColor_(Color.colorWithWhite_alpha_(0, dark));
+  const view = cls("UIVisualEffectView").alloc().initWithEffect_(effect), config = cls("UICornerConfiguration");
+  view.setUserInteractionEnabled_(false);
+  const start = [box[0] - ROOM[0], box[1] - ROOM[1], box[2] + 2 * ROOM[0], box[3] + 2 * ROOM[1]];
+  view.setFrame_(start);
+  if (has(config, "capsuleConfigurationWithMaximumRadius:") && has(view, "setCornerConfiguration:")) view.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_(CORNER));
+  view.setAlpha_(0);
+  whenGone(view, "removeFromSuperview", 0);
+  host.addSubview_(view);
+  host.setClipsToBounds_(false);                         // the status-bar window is short; let the panel spill below it
+  panel = view;
+  const tall = Math.round(H * drops), grown = [12, start[1], W - 24, tall];
+  const block = (length, delay, fn) => { View.beginAnimations_context_(null, null); View.setAnimationDuration_(length); if (delay) View.setAnimationDelay_(delay); attempt("the animation", fn); View.commitAnimations(); };
+  block(time, 0, () => { view.setFrame_(grown); view.setAlpha_(1); });                 // grow out of the clock
+  block(time * 0.6, time * 0.7, () => view.setAlpha_(0));                              // fade, handing over to Notification Center
+  after(time * 1.5 + 0.2, () => drop(view));
+}
+
 let placed = 0;
 if (hook(MANAGER, "coverSheetSlidingViewController:prepareForPresentationTransitionForUserGesture:", (self, orig, slider, gesture) => {
   orig();
-  if (on && pref("fallback") && gesture) attempt("the bubble", () => play(self));
+  if (on && gesture) attempt("the panel", grow);
 })) placed++;
 
-// ---- Apple's method names, on request ----
-const WANTED = /morph|clock|pocket|corner|transform|scal|feature|enabled|statusbar|spotlight/i;
-function names(name) {
-  const kind = cls(name);
-  if (!kind || !has(kind, "_shortMethodDescription")) return log("NAMES", name, kind ? "cannot be listed" : "does not exist");
-  const lines = String(kind.call("_shortMethodDescription")).split("\n").map(line => line.trim()).filter(line => WANTED.test(line));
-  log("NAMES", name + ":", lines.length, "of interest");
-  for (let i = 0; i < lines.length; i += 10) log("NAMES", lines.slice(i, i + 10).join(" | ").slice(0, 1500));
-}
-
-onPrefs(() => { if (avail) avail(wantReal()); });
-onSwitch(value => { on = !!value; if (avail) avail(wantReal()); if (!on) drop(bubble); });
-setupReal();
-const found = pref("fallback") ? locate() : true;
-log("Clock Pull", VERSION, "on", device.model, device.system + ":", placed ? "following," : "NOT following,", Glass ? "glass" : "no glass");
-if (pref("names")) after(2, () => { for (const n of [SLIDER, "SBCoverSheetPrimarySlidingViewController", MANAGER]) attempt(n, () => names(n)); });
+onSwitch(value => { on = !!value; if (!on) drop(panel); });
+const host = topWindow();
+log("Clock Pull", VERSION, "on", device.model, device.system + ":", placed ? "following," : "NOT following,", Glass ? "glass," : "no glass,", host ? "status-bar window found" : "no status-bar window");
+if (!attempt("the clock", clockRect)) after(4, () => log("clock", attempt("the clock", clockRect) ? "found" : "not found, using its usual place"));

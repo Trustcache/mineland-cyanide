@@ -1,0 +1,43 @@
+{
+ "id": "trustcache.clockpull",
+ "name": "Clock Pull",
+ "version": "0.4.0",
+ "author": "Trustcache",
+ "description": "A Liquid Glass panel grows out of the status-bar clock when you open Notification Center, like Apple's unused iOS 27 morph. It is a lookalike drawn above Notification Center; it changes no system files and a respring removes it.",
+ "section": "System",
+ "only": "bar",
+ "prefs": [
+  {
+   "key": "glassiness",
+   "title": "Glassiness (%)",
+   "kind": "slider",
+   "default": 85,
+   "min": 0,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "size",
+   "title": "How Far It Grows (%)",
+   "kind": "slider",
+   "default": 55,
+   "min": 30,
+   "max": 100,
+   "step": 5
+  },
+  {
+   "key": "time",
+   "title": "Length (Seconds)",
+   "kind": "slider",
+   "default": 0.5,
+   "min": 0.2,
+   "max": 1.2,
+   "step": 0.1
+  },
+  {
+   "kind": "note",
+   "title": "It plays when Notification Center opens. If you see nothing, send the log: it says whether the status-bar window and the clock were found."
+  }
+ ],
+ "script": "// Clock Pull for jinsb, iOS 27, by Trustcache. A Liquid Glass panel grows out of the status-bar clock when you open\n// Notification Center, echoing Apple's own unused \"CornerPocket\" morph.\n//\n// Why a lookalike and not the real thing: iOS 27 has the morph built in, but it only draws it through its own transition\n// transformers. Calling those from a tweak crashes SpringBoard (tested), and the feature's gate is wired to a boot-time\n// feature flag, not something a tweak can flip live. So this draws its own glass panel instead — it never touches Apple's\n// morph, so it can't crash it, and a respring removes it. The panel sits in the status-bar window, which is ABOVE\n// Notification Center, so it is actually visible (the first try drew it behind the panel).\n\nconst VERSION = \"0.4.0\", MANAGER = \"SBCoverSheetPresentationManager\";\nconst Glass = cls(\"UIGlassEffect\"), View = cls(\"UIView\"), Color = cls(\"UIColor\");\nconst has = (obj, sel) => !!obj && !!obj.call(\"respondsToSelector:\", sel);\nconst number = (key, lo, hi) => Math.min(hi, Math.max(lo, Number(pref(key)) || 0));\nfunction attempt(what, fn) { try { return fn(); } catch (e) { log(what, \"failed:\", e); return null; } }\nlet on = true;\n\nconst W = device.width, H = device.height, GUESS = [W / 2 - 60, 22, 120, 36], ROOM = [18, 8], CORNER = 46;\n\n// The window that holds the status-bar clock. It sits above Notification Center, so anything added here shows over it.\nfunction topWindow() {\n  for (const name of [\"SBStatusBarWindow\", \"SBRecordingIndicatorWindow\"]) {\n    const found = views(name);\n    if (found && found.length) return found[0];\n  }\n  return null;\n}\n// Where the clock is, in screen points.\nfunction clockRect() {\n  for (const view of views(\"STUIStatusBarStringView\")) {\n    if (!has(view, \"text\") || !/^\\D{0,2}\\d{1,2}\\s?[:.]\\s?\\d{2}/.test(String(view.text()))) continue;\n    const r = view.convertRect_toView_(view.bounds(), null);\n    if (r[2] > 15 && r[0] >= 0 && r[0] + r[2] < W && r[1] >= 0 && r[1] < 90) return r;\n  }\n  return null;\n}\n\nlet panel = null, busy = 0;\nfunction drop(which) { if (which) attempt(\"the end\", () => which.removeFromSuperview()); if (panel === which) panel = null; }\nfunction grow() {\n  const now = Date.now();\n  if (!Glass || !on || now - busy < 200) return;\n  const host = topWindow();\n  if (!host) return log(\"no status-bar window, so nothing to show\");\n  busy = now;\n  drop(panel);\n  const box = attempt(\"the clock\", clockRect) || GUESS;\n  const time = number(\"time\", 0.2, 1.2), dark = 1 - number(\"glassiness\", 0, 100) / 100, drops = number(\"size\", 30, 100) / 100;\n  const effect = Glass.effectWithStyle_(1);\n  if (dark > 0) effect.setTintColor_(Color.colorWithWhite_alpha_(0, dark));\n  const view = cls(\"UIVisualEffectView\").alloc().initWithEffect_(effect), config = cls(\"UICornerConfiguration\");\n  view.setUserInteractionEnabled_(false);\n  const start = [box[0] - ROOM[0], box[1] - ROOM[1], box[2] + 2 * ROOM[0], box[3] + 2 * ROOM[1]];\n  view.setFrame_(start);\n  if (has(config, \"capsuleConfigurationWithMaximumRadius:\") && has(view, \"setCornerConfiguration:\")) view.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_(CORNER));\n  view.setAlpha_(0);\n  whenGone(view, \"removeFromSuperview\", 0);\n  host.addSubview_(view);\n  host.setClipsToBounds_(false);                         // the status-bar window is short; let the panel spill below it\n  panel = view;\n  const tall = Math.round(H * drops), grown = [12, start[1], W - 24, tall];\n  const block = (length, delay, fn) => { View.beginAnimations_context_(null, null); View.setAnimationDuration_(length); if (delay) View.setAnimationDelay_(delay); attempt(\"the animation\", fn); View.commitAnimations(); };\n  block(time, 0, () => { view.setFrame_(grown); view.setAlpha_(1); });                 // grow out of the clock\n  block(time * 0.6, time * 0.7, () => view.setAlpha_(0));                              // fade, handing over to Notification Center\n  after(time * 1.5 + 0.2, () => drop(view));\n}\n\nlet placed = 0;\nif (hook(MANAGER, \"coverSheetSlidingViewController:prepareForPresentationTransitionForUserGesture:\", (self, orig, slider, gesture) => {\n  orig();\n  if (on && gesture) attempt(\"the panel\", grow);\n})) placed++;\n\nonSwitch(value => { on = !!value; if (!on) drop(panel); });\nconst host = topWindow();\nlog(\"Clock Pull\", VERSION, \"on\", device.model, device.system + \":\", placed ? \"following,\" : \"NOT following,\", Glass ? \"glass,\" : \"no glass,\", host ? \"status-bar window found\" : \"no status-bar window\");\nif (!attempt(\"the clock\", clockRect)) after(4, () => log(\"clock\", attempt(\"the clock\", clockRect) ? \"found\" : \"not found, using its usual place\"));\n"
+}

@@ -5,13 +5,13 @@
   {
    "id": "trustcache.clockpull",
    "name": "Clock Pull",
-   "version": "0.3.1",
+   "version": "0.4.0",
    "author": "Trustcache",
-   "description": "Turns on Apple's built-in iOS 27 clock morph (CornerPocket): Notification Center grows out of the status-bar clock. It changes no system files — a respring removes it. A glass-bubble fallback is there if your build can't run Apple's version.",
+   "description": "A Liquid Glass panel grows out of the status-bar clock when you open Notification Center, like Apple's unused iOS 27 morph. It is a lookalike drawn above Notification Center; it changes no system files and a respring removes it.",
    "section": "System",
    "only": "bar",
-   "file": "packages/trustcache.clockpull-0.3.1.json",
-   "sha256": "1ec5b467c88ca1ea78fd9bb1723a2f58b8707931eabdafb5fd7977b88ec49e2a"
+   "file": "packages/trustcache.clockpull-0.4.0.json",
+   "sha256": "00ecccb65adb519cc8db8a00b8c1f5707ecd004f2aed70b36a6b065b6a8e811b"
   },
   {
    "id": "trustcache.hapticboost",
