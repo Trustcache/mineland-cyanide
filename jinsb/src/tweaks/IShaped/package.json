@@ -1,7 +1,7 @@
 {
   "id": "trustcache.liquidisland",
   "name": "i-shaped",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "author": "34306, Duy Tran Khanh, Trustcache",
   "section": "Dynamic Island",
   "only": "bar",
@@ -16,7 +16,7 @@
     { "key": "below", "title": "Island Below Cameras", "kind": "switch", "default": false },
     { "key": "away", "title": "Hide Island", "kind": "switch", "default": false },
     { "kind": "note", "title": "Glassiness: 100 is fully clear, 0 is black. It works with and without Liquid Glass." },
-    { "kind": "note", "title": "Invisible Pixel: hides the tiny black dot in screenshots. Turn it off if the black pill comes back." },
+    { "kind": "note", "title": "Invisible Pixel: no tiny black dot in screenshots. Turn it off if the black pill comes back." },
     { "kind": "note", "title": "Hide Island: music, timers and calls no longer show in the island." }
   ]
 }

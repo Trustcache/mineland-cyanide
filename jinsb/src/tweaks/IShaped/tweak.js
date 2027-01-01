@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.6.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.7.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), ghost: !!pref("nopixel"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), corner: !!pref("nopixel"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -49,30 +49,23 @@ function pills(owner, keys) {
     setHidden(view, on);
   }
 }
-// The camera hides the pixel on the phone, but not in screenshots. iOS leaves its own layers of this kind out of them
-// with the mask 1040. At 1 % opacity the pixel has the colour of what is behind it as well; at 0 iOS would leave it
-// out. On the phone the opacity had an effect when it changed on the screen, so the start changes it once more.
-let pixels = [];
-function secret(pixel) {
-  if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(opt.ghost ? 1040 : 0);
-  pixel.setOpacity_(opt.ghost ? 0.01 : 1);
-  pixels.push(pixel);
-}
-function again() {
-  const list = pixels;
-  for (const pixel of list) attempt("a pixel", () => pixel.setOpacity_(1));
-  after(0.5, () => { if (on) for (const pixel of list) attempt("a pixel", () => pixel.setOpacity_(opt.ghost ? 0.01 : 1)); });
+// It works from anywhere on the display. SpringBoard has such a layer too, for when it turns the island off, and has it
+// in the corner, which the round edge of the display hides. Screenshots show the corner, so the mask leaves the pixel
+// out of them (2) and out of mirrored displays (16 + 1024), as iOS does with the island. Opacity has no effect on it.
+function place(pixel) {
+  pixel.setPosition_(opt.corner ? [PIXEL / 2, PIXEL / 2] : SPOT);
+  if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(opt.corner ? 1042 : 0);
+  pixel.setOpacity_(1);
 }
 function ownPill(host) {
   const old = host.valueForKey_(KEY), want = on && opt.look;
-  if (want && old) secret(old);
+  if (want && old) place(old);
   if (want === !!old) return;
   if (old) { old.removeFromSuperlayer(); host.setValue_forKey_(null, KEY); return; }
   const pill = Layer.layer();
   pill.setRenderMode_(MODE);
   pill.setBounds_([0, 0, PIXEL, PIXEL]);
-  pill.setPosition_(SPOT);
-  secret(pill);
+  place(pill);
   host.addSublayer_(pill);
   host.setValue_forKey_(pill, KEY);
 }
@@ -126,11 +119,11 @@ const clean = has(cls(ELEMENT), "instancesRespondToSelector:") && !!cls(ELEMENT)
 if (clean) always(ELEMENT, SHADOW, 0);
 else log("no", SHADOW, "so everything in the island gets the colour filter");
 
-// Most activities have no background. The bars of the music player and the big flashlight have a black one, so these get
-// a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
+// Most activities have no background. The bars of the music player, the big flashlight and the face of Face ID have a
+// black one, so these get a colour filter that turns darkness into transparency: alpha = red + green + blue. Core Animation gives it the colour without its
 // opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
 // 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
-const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i;
+const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight|SBLock|FaceID/i;
 let clearer;
 function filter() {
   if (clearer !== undefined) return clearer;
@@ -149,6 +142,7 @@ function activity(controller) {
   if (!controller || !clean) return;
   const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
   const names = [];
+  if (provider) names.push(String(provider).slice(0, 60).replace(/^<|[:;]? ?0x.*$/g, ""));     // its class
   for (const thing of [provider, has(provider, "element") ? provider.element() : null])
     for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) names.push(String(thing.call(key)));
   const name = [...new Set(names)].join(" ") || "something without a name", dark = BLACK.test(name);
@@ -229,7 +223,6 @@ function dress(container, animated, again) {
 // ---- everything ----
 function apply() {
   read();
-  pixels = [];
   const found = parts(), containers = views(CONTAINER);
   shape(found);
   for (const container of containers) attempt("a bubble", () => {
@@ -254,7 +247,6 @@ else {
   const found = apply();
   log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following" : "NOT following");
   if (!Glass) log("there is no Liquid Glass on this iOS, so the tint is used");
-  after(1, () => { if (on && opt.ghost) again(); });
   let last = 0;
   onPrefs(() => { const mine = ++last; after(0.15, () => { if (mine === last && on) apply(); }); });
   onSwitch(value => { on = !!value; apply(); });

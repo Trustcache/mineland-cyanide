@@ -9,12 +9,12 @@ let sends = 0;
 // Like jinsb: any name is a method, an unknown one throws, every access makes a new wrapper (so === never works).
 const raw = new WeakMap(), wrap = o => {
     if (o === null || o === undefined || typeof o !== "object" || Array.isArray(o)) return Array.isArray(o) ? o.map(wrap) : o;
-    const run = (sel, args) => { sends++; sel = String(sel);
+    const run = (sel, args) => { sends++; sel = String(sel); if (sel === "description") return `<${o.cls}: 0x1234; more>`;
         const key = sel in o.m ? sel : Object.keys(o.m).find(k => k.replace(/:/g, "_") === sel);
         if (sel === "respondsToSelector:") return args[0] in o.m;
         if (!key) throw new Error(`${o.cls}: no method ${sel}`);
         assert.equal(args.length, (key.match(/:/g) || []).length, key); return wrap(o.m[key](...args.map(a => raw.get(a) || a))); };
-    const p = new Proxy({}, { get: (t, k) => k === "call" ? (s, ...a) => run(s, a) : typeof k !== "string" || k === "then" || k === "toJSON" ? undefined : (...a) => run(k, a) }); raw.set(p, o); return p; };
+    const p = new Proxy({}, { get: (t, k) => k === "call" ? (s, ...a) => run(s, a) : k === Symbol.toPrimitive || k === "toString" ? () => run("description", []) : typeof k !== "string" || k === "then" || k === "toJSON" ? undefined : (...a) => run(k, a) }); raw.set(p, o); return p; };
 const obj = (cls, m = {}, s = {}) => { const o = { cls, s, m: {} }; Object.assign(o.m, { "isKindOfClass:": k => { assert(k && k.name, "a class"); return k.name === cls || (o.s.kinds || []).includes(k.name); }, "isEqual:": x => x === o }, m); return o; };
 const layer = (cls = "CALayer") => { const l = obj(cls, { "removeAnimationForKey:": k => { delete l.s.anim[k]; }, "addAnimation:forKey:": (a, k) => { assert.deepEqual([a.s.path, a.s.from, a.s.to, a.s.fill, a.s.removed], ["hidden", 1, 1, "forwards", false]); l.s.anim[k] = a; },
     "setValue:forKeyPath:": (v, k) => { assert.equal(k, "sublayerTransform.translation.y"); l.s.y = v; }, "setValue:forKey:": (v, k) => { assert.equal(k, "minelandPill"); l.s.own = v; }, "valueForKey:": k => { assert.equal(k, "minelandPill"); return l.s.own; },
@@ -59,12 +59,12 @@ function start(sb, prefs = {}) {                         // jinsb opens and inje
 }
 const hid = v => "mineland.hide" in v.s.layer.s.anim;
 const behind = (sb, i = 0) => { const subs = sb.bubbles[i].s.subs; assert(subs.length < 2); const b = subs[0]; return !b ? null : b.cls === "UIVisualEffectView" ? (b.s.fx ? ["glass", b.s.fx.s.dark] : "no glass") : b.s.alpha ? ["tint", b.s.back.a, b.s.layer.s.width] : "no tint"; };
-function check(sb, on, y = 0, look = on, ghost = 0.01) {
+function check(sb, on, y = 0, look = on, corner = true) {
     const k = sb.island.s.keys, c = sb.curtain.s.keys, pills = [k.magiciansCurtainView, k.highLevelMagiciansCurtainView, k.containerSubBackgroundParent, c.curtainView, c.highLevelSubBackgroundParent].filter(Boolean);
     for (const v of pills) assert.deepEqual([hid(v), v.s.layer.s.y], [on, on ? -3000 : 0]);
     assert.deepEqual([k.containerBackgroundParent.s.alpha, c.highLevelBackgroundParent.s.alpha, hid(c.highLevelBackgroundParent), sb.settings.s.border, sb.island.s.view.s.layer.s.y], [on ? 0 : 1, on ? 0 : 1, on, !on, y]);
     for (const host of [sb.curtain.s.view, ...sb.bars]) { const l = host.s.layer.s; assert.equal(!!l.own, look); assert.equal(l.subs.length, look ? 1 : 0);
-        if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.opacity, p.mask], ["gainBorderRenderFill", ghost, ghost < 1 ? 1040 : 0]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
+        if (look) { const p = l.subs[0].s; assert.deepEqual([p.mode, p.opacity, p.mask, p.position[0] < 1], ["gainBorderRenderFill", 1, corner ? 1042 : 0, corner]); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
     for (const b of sb.bubbles) if (b.s.vc || !on) assert.deepEqual([!!b.s.keys.rotatingContentView.s.layer.s.filters, hid(b.s.keys.blobEnablingBlackFillView), hid(b.s.keys.contentBorderView)], [on && sb.old, on, on]);
 }
 const clean = w => assert(!w.logs.some(l => /failed|NOT|^no /.test(l)), w.logs.join("\n"));
@@ -88,11 +88,12 @@ w = start(phone({ noGlass: true })); w.show(1); assert.deepEqual(behind(w.sb), [
 w = start((() => { const p = phone(); p.bubbles[0].s.vc = element("com.apple.clock"); return p; })()); assert.deepEqual(behind(w.sb), ["glass", 0.15]);       // in use already
 // only the music player gets the filter, on its own view
 w = start(phone()); assert(w.sb.still); const text = element("com.apple.clock"), music = element("com.apple.MediaRemoteUI"), song = element("com.apple.MediaRemoteUI", true);
-w.show(text); assert(!filtered(text)); w.show(music); assert(filtered(music) && !filtered(text)); check(w.sb, true); w.show(null); assert(filtered(music)); w.show(song); assert(filtered(song)); w.flip(false); assert(!filtered(song)); w.flip(true); assert(filtered(song)); clean(w); assert.match(w.logs.join(), /shows com.apple.MediaRemoteUI one \(black to clear\)/);
+w.show(text); assert(!filtered(text)); w.show(music); assert(filtered(music) && !filtered(text)); check(w.sb, true); w.show(null); assert(filtered(music)); w.show(song); assert(filtered(song)); w.flip(false); assert(!filtered(song)); w.flip(true); assert(filtered(song)); clean(w); assert.match(w.logs.join(), /shows Element com.apple.MediaRemoteUI one \(black to clear\)/);
 w = start(phone({ old: true })); w.show(text); w.show(music); check(w.sb, true); w.flip(false); check(w.sb, false);      // names changed: the filter for everything, as before
 w = start(phone()); const light = obj("Controller", { elementViewProvider: () => obj("Flashlight", { elementIdentifier: () => "SBDynamicFlashlightActivityElement" }), view: () => light.s.view }, { view: view() }); w.show(light); assert(filtered(light)); clean(w);
 const nameless = obj("Controller", { view: () => nameless.s.view }, { view: view() }); w.show(nameless); assert(!filtered(nameless)); clean(w);
-w = start(phone()); w.set({ nopixel: false }); check(w.sb, true, 0, true, 1); w.set({ nopixel: true }); check(w.sb, true); w.set({ look: false }); w.set({ look: true }); check(w.sb, true); clean(w);
-w = start(phone()); w.wait(); check(w.sb, true); assert.deepEqual(w.sb.bars[0].s.layer.s.subs[0].s.seen, [0.01, 1, 0.01]); again = start(w.sb); again.wait(); check(w.sb, true); clean(again);
-w = start(phone()); w.flip(false); w.wait(); check(w.sb, false); w = start(phone(), { nopixel: false }); w.wait(); check(w.sb, true, 0, true, 1);
+w = start(phone()); w.set({ nopixel: false }); check(w.sb, true, 0, true, false); w.set({ nopixel: true }); check(w.sb, true); w.set({ look: false }); w.set({ look: true }); check(w.sb, true); clean(w);
+w = start(phone(), { nopixel: false }); again = start(w.sb); check(w.sb, true); clean(again);      // an older version's pixel moves
+const lock = obj("Controller", { elementViewProvider: () => obj("SBLockElementViewProvider"), view: () => lock.s.view }, { view: view() }); w = start(phone()); w.show(lock); assert(filtered(lock)); clean(w); assert.match(w.logs.join(), /shows SBLockElementViewProvider \(black/);
+w = start(phone()); w.flip(false); w.wait(); check(w.sb, false); w = start(phone(), { nopixel: false }); w.wait(); check(w.sb, true, 0, true, false);
 console.log("i-shaped: all passed");
