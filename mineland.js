@@ -22,7 +22,7 @@
 (function () {
     "use strict";
 
-    var VERSION = "3.4.2";
+    var VERSION = "3.4.3";
 
     // The engine stops a script after 15 s. Stop optional work well before.
     var TIME_BUDGET_MS = 13000;
@@ -35,9 +35,10 @@
     // leave the area between the cutouts alone. So this script hides every such
     // layer of iOS and adds a small one of its own, inside the long cutout. It is
     // black, and glass over it (Liquid Island for jinsb) shows what is up to 22
-    // points away at its edges, so it is tiny and in the middle of the island.
+    // points away at its edges. So it is one pixel (a third of a point), exactly on
+    // the display's grid: smaller or between two pixels it might not be drawn.
     var PILL_MODE = "gainBorderRenderFill";
-    var PILL = [["bounds.size.width", 4], ["bounds.size.height", 2], ["position.x", 230], ["position.y", 38.5]];
+    var PILL = [["bounds.size.width", 0.3333], ["bounds.size.height", 0.3333], ["position.x", 230.1667], ["position.y", 38.5]];
 
     // The variables that hold iOS's own black shapes (the same on iOS 27.0 to 27.3).
     var ISLAND_PILLS = ["magiciansCurtainView", "highLevelMagiciansCurtainView", "containerSubBackgroundParent"];
