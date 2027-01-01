@@ -7,14 +7,14 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.9.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.10.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
   opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
-    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), three: !!pref("three"), shadow: !!pref("shadow"), darken: !!pref("darken"), dot: !!pref("dot"), away: !!pref("away") };
+    frost: between(pref("frost"), 0, 100) / 100, outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), three: !!pref("three"), shadow: !!pref("shadow"), darken: !!pref("darken"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 
@@ -315,13 +315,8 @@ function searchOpen() {
   if (open && attempt("Search", () => open.isResidentInactive() || open.invalidated()) !== false) searchCloses();
   return !!open || quiet;
 }
-// The mic/camera privacy dot is hosted in a container with no view controller, so normally it looks empty to us. When the
-// experiment is on, we treat a container that hosts the recording indicator as "in use" so it gets glass like an activity.
-const dots = [];
-function isDot(container) { return dots.some(other => { try { return other.isEqual_(container); } catch (e) { return false; } }); }
-function markDot(container) { if (container && !isDot(container)) dots.push(container); }
 function dress(container, animated, again) {
-  const full = on && (!!container.elementViewController() || (opt.dot && isDot(container))) && !searchOpen();
+  const full = on && !!container.elementViewController() && !searchOpen();
   let back = container.viewWithTag_(tag());
   if (!back) {
     if (!full) {
@@ -462,10 +457,6 @@ else {
     if (!on) return;
     if (next && !(before && before.isEqual_(next))) attempt("an activity", () => activity(next));
     attempt("a bubble", () => dress(self, true, false));
-  });
-  hook("SBRecordingIndicatorSystemApertureElement", "systemApertureContainerView:didChangeFrame:", (self, orig, container, frame) => {
-    orig();
-    if (on && opt.dot && container) { markDot(container); attempt("the dot", () => dress(container, false, false)); }
   });
   const searching = followSearch();
   const found = apply();

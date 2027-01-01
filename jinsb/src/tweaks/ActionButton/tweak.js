@@ -9,7 +9,7 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.1.0", BUTTON = "SBActionHardwareButton";
+const VERSION = "0.2.0", BUTTON = "SBActionHardwareButton";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -91,7 +91,7 @@ function switchAirpods() {
 
 // ---- one press vs two ----
 let count = 0, token = 0;
-function onePress() { if (pref("airpods") && attempt("AirPods", switchAirpods)) return; perform(pref("single"), pref("singleValue")); }
+function onePress() { log("one press: airpods =", String(pref("airpods")), "single =", String(pref("single"))); if (pref("airpods") && attempt("AirPods", switchAirpods)) { log("one press: handled by AirPods"); return; } log("one press: doing", String(pref("single"))); perform(pref("single"), pref("singleValue")); }
 function twoPresses() { perform(pref("double"), pref("doubleValue")); }
 function press() {
   count++;
@@ -102,9 +102,12 @@ function press() {
 
 let placed = 0;
 if (hook(BUTTON, "_performActionForEvent:interactionTime:", (self, orig, event, time) => {
+  log("button: _performActionForEvent event", String(event));
   if (on && Number(event) === 2) return press();      // single press: ours, iOS's action is skipped
   orig();                                              // hold and everything else: iOS does its thing
 })) placed++;
+for (const sel of ["performActionsForButtonDown:", "performActionsForButtonUp:", "performActionsForButtonLongPress:"])
+  hook(BUTTON, sel, (self, orig) => { log("button:", sel); orig(); });
 
 onSwitch(value => { on = !!value; if (!on) { count = 0; token++; } });
 log("Action Button", VERSION, "on", device.model, device.system + ":", placed ? "watching the Action Button" : "could NOT watch the Action Button on this iOS");

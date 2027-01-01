@@ -1,7 +1,7 @@
 {
   "id": "trustcache.liquidisland",
   "name": "i-shaped",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "author": "34306, Duy Tran Khanh, Trustcache",
   "section": "Dynamic Island",
   "only": "bar",
@@ -14,25 +14,43 @@
       "default": true
     },
     {
+      "key": "below",
+      "title": "Island Below Cameras",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "away",
+      "title": "Hide Island",
+      "kind": "switch",
+      "default": false
+    },
+    {
+      "key": "three",
+      "title": "3 Island Activities",
+      "kind": "switch",
+      "default": false
+    },
+    {
       "key": "glass",
       "title": "Liquid Glass",
       "kind": "switch",
       "default": true
     },
     {
-      "key": "frost",
-      "title": "Glass to Translucent (%)",
+      "key": "glassiness",
+      "title": "Glassiness (%)",
       "kind": "slider",
-      "default": 0,
+      "default": 85,
       "min": 0,
       "max": 100,
       "step": 5
     },
     {
-      "key": "glassiness",
-      "title": "Glassiness (%)",
+      "key": "frost",
+      "title": "Glass to Translucent (%)",
       "kind": "slider",
-      "default": 85,
+      "default": 0,
       "min": 0,
       "max": 100,
       "step": 5
@@ -65,36 +83,12 @@
       "default": true
     },
     {
-      "key": "dot",
-      "title": "Glass Behind the Mic/Camera Dot (Experimental)",
-      "kind": "switch",
-      "default": false
-    },
-    {
-      "key": "three",
-      "title": "iPhone 18 Pro Max Island (3 Activities)",
-      "kind": "switch",
-      "default": false
-    },
-    {
-      "key": "below",
-      "title": "Island Below Cameras",
-      "kind": "switch",
-      "default": false
-    },
-    {
-      "key": "away",
-      "title": "Hide Island",
-      "kind": "switch",
-      "default": false
+      "kind": "note",
+      "title": "i Look: the cutouts show as an “i”. Off: the stock black pill."
     },
     {
       "kind": "note",
-      "title": "Glass to Translucent: 0 is Liquid Glass, 100 is frosted."
-    },
-    {
-      "kind": "note",
-      "title": "Glassiness: 100 is fully clear, 0 is black. It works with and without Liquid Glass."
+      "title": "Island Below Cameras: on puts the Dynamic Island below the cutouts; off keeps it around them."
     },
     {
       "kind": "note",
@@ -102,19 +96,23 @@
     },
     {
       "kind": "note",
-      "title": "Shadow Behind Content: a soft shadow so white icons stay legible on light wallpapers."
+      "title": "3 Island Activities: shows up to 3 activities at once, like the iPhone 18 Pro Max, instead of 2. It starts with the next activity."
     },
     {
       "kind": "note",
-      "title": "iPhone 18 Pro Max Island: shows up to 3 activities at once instead of 2. It starts with the next activity."
+      "title": "Glassiness: 100 is fully clear, 0 is black. Glass to Translucent blurs what is behind instead of refracting it."
     },
     {
       "kind": "note",
-      "title": "Dark Icons: turns the island's content dark so white icons stay readable on light wallpapers. It darkens album art too."
+      "title": "Extra Size: makes the glass reach a little wider than the cutouts. Outline is drawn only when Liquid Glass is off."
     },
     {
       "kind": "note",
-      "title": "Glass Behind the Dot: tries to put glass behind the green/orange recording dot instead of the black pill. iOS may force the black back — if it stays black, it can't be changed."
+      "title": "Shadow Behind Content: a soft shadow so white icons stay readable on light wallpapers."
+    },
+    {
+      "kind": "note",
+      "title": "Dark Icons: turns the island's content dark so it stays readable on light wallpapers. It darkens album art too."
     }
   ]
 }

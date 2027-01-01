@@ -10,7 +10,7 @@
    "description": "Remaps the Action Button: one press, two presses, and a special case for AirPods. One press switches the AirPods between Noise Cancellation and Transparency when connected, otherwise it does the action you set. Replaces RealActionButton.",
    "section": "System",
    "file": "packages/trustcache.actionbutton-0.1.0.json",
-   "sha256": "60c5b5a5230b39bbd4bbbd4647ebb3bed29b6b9dda5ae0042539f19ffd8a22a6"
+   "sha256": "015834e07b3918a117feccddad1410d6a7b223a482ffeb62878d7429646390c0"
   },
   {
    "id": "trustcache.hapticboost",
@@ -26,13 +26,13 @@
   {
    "id": "trustcache.liquidisland",
    "name": "i-shaped",
-   "version": "2.9.0",
+   "version": "2.10.0",
    "author": "34306, Duy Tran Khanh, Trustcache",
    "description": "Shows the two camera cutouts of the iPhone Air (the \"i\" look), with Apple's Liquid Glass behind everything the Dynamic Island shows. Remove i-shaped in Cyanide and respring before the first use.",
    "section": "Dynamic Island",
    "only": "bar",
-   "file": "packages/trustcache.liquidisland-2.9.0.json",
-   "sha256": "16975ceb55c1ab0b1bde746f062b26313a9c57f440ce3ee8a7f0459c0d38f877",
+   "file": "packages/trustcache.liquidisland-2.10.0.json",
+   "sha256": "116650669a08493af5e825d50d6458a2fa3723fda8ac64a39870cd63192df161",
    "icon": "icons/trustcache.liquidisland.png"
   }
  ],
