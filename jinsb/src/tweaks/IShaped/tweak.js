@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.5.1", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.6.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { look: !!pref("look"), ghost: !!pref("ghost"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
+  opt = { look: !!pref("look"), ghost: !!pref("nopixel"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, // how dark: 1 - clear, with and without glass
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -49,9 +49,20 @@ function pills(owner, keys) {
     setHidden(view, on);
   }
 }
-// The camera hides the pixel on the phone, but not in screenshots. At 1 % it has the colour of what is behind it, and
-// the display still follows it (tested on an iPhone Air with iOS 27.0.1). At 0 iOS would leave it out.
-const secret = pixel => pixel.setOpacity_(opt.ghost ? 0.01 : 1);
+// The camera hides the pixel on the phone, but not in screenshots. iOS leaves its own layers of this kind out of them
+// with the mask 1040. At 1 % opacity the pixel has the colour of what is behind it as well; at 0 iOS would leave it
+// out. On the phone the opacity had an effect when it changed on the screen, so the start changes it once more.
+let pixels = [];
+function secret(pixel) {
+  if (has(pixel, "setDisableUpdateMask:")) pixel.setDisableUpdateMask_(opt.ghost ? 1040 : 0);
+  pixel.setOpacity_(opt.ghost ? 0.01 : 1);
+  pixels.push(pixel);
+}
+function again() {
+  const list = pixels;
+  for (const pixel of list) attempt("a pixel", () => pixel.setOpacity_(1));
+  after(0.5, () => { if (on) for (const pixel of list) attempt("a pixel", () => pixel.setOpacity_(opt.ghost ? 0.01 : 1)); });
+}
 function ownPill(host) {
   const old = host.valueForKey_(KEY), want = on && opt.look;
   if (want && old) secret(old);
@@ -218,6 +229,7 @@ function dress(container, animated, again) {
 // ---- everything ----
 function apply() {
   read();
+  pixels = [];
   const found = parts(), containers = views(CONTAINER);
   shape(found);
   for (const container of containers) attempt("a bubble", () => {
@@ -242,6 +254,7 @@ else {
   const found = apply();
   log("i-shaped", VERSION, "on", device.model, device.system + ":", found.islands.length, "island,", found.curtains.length, "curtain,", found.bars.length, "windows,", hooked ? "following" : "NOT following");
   if (!Glass) log("there is no Liquid Glass on this iOS, so the tint is used");
+  after(1, () => { if (on && opt.ghost) again(); });
   let last = 0;
   onPrefs(() => { const mine = ++last; after(0.15, () => { if (mine === last && on) apply(); }); });
   onSwitch(value => { on = !!value; apply(); });
