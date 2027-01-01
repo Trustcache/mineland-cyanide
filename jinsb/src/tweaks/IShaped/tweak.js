@@ -7,13 +7,13 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "1.0.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "1.1.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
 let on = true, opt = {};
 function read() {
-  opt = { glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, tint: between(pref("opacity"), 0, 100) / 100,
+  opt = { look: !!pref("look"), glass: !!pref("glass") && !!Glass, clear: between(pref("glassiness"), 0, 100) / 100, tint: between(pref("opacity"), 0, 100) / 100,
     outline: !!pref("outline"), more: between(pref("size"), 0, 8), below: !!pref("below"), away: !!pref("away") };
 }
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -22,6 +22,7 @@ function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:
 // CAGainMapLayers tell the display what to do around the cameras. Mode "gainFill" (the empty island), or no such layer
 // at all, makes it draw its black pill. The "gainBorder" modes leave the space between the cameras alone. So iOS's
 // layers are hidden, and a black one of a single pixel, exactly on the display's grid, is behind the long camera.
+// Without that pixel it is the pill again, now also while the island is in use, with the glass around it.
 const PIXEL = 1 / 3, SPOT = [230 + PIXEL / 2, 38.5], MODE = "gainBorderRenderFill", HIDE = "mineland.hide", KEY = "minelandPill";
 const SHIFT = "sublayerTransform.translation.y", FAR = -3000, BELOW = 44;
 
@@ -49,8 +50,8 @@ function pills(owner, keys) {
   }
 }
 function ownPill(host) {
-  const old = host.valueForKey_(KEY);
-  if (on === !!old) return;
+  const old = host.valueForKey_(KEY), want = on && opt.look;
+  if (want === !!old) return;
   if (old) { old.removeFromSuperlayer(); host.setValue_forKey_(null, KEY); return; }
   const pill = Layer.layer();
   pill.setRenderMode_(MODE);

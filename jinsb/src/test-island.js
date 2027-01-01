@@ -55,12 +55,12 @@ function start(sb, prefs = {}) {                         // jinsb opens and inje
 }
 const hid = v => "mineland.hide" in v.s.layer.s.anim;
 const behind = (sb, i = 0) => { const subs = sb.bubbles[i].s.subs; assert(subs.length < 2); const b = subs[0]; return !b ? null : b.cls === "UIVisualEffectView" ? (b.s.fx ? ["glass", b.s.fx.s.dark] : "no glass") : b.s.alpha ? ["tint", b.s.back.a, b.s.layer.s.width] : "no tint"; };
-function check(sb, on, y = 0) {
+function check(sb, on, y = 0, look = on) {
     const k = sb.island.s.keys, c = sb.curtain.s.keys, pills = [k.magiciansCurtainView, k.highLevelMagiciansCurtainView, k.containerSubBackgroundParent, c.curtainView, c.highLevelSubBackgroundParent].filter(Boolean);
     for (const v of pills) assert.deepEqual([hid(v), v.s.layer.s.y], [on, on ? -3000 : 0]);
     assert.deepEqual([k.containerBackgroundParent.s.alpha, c.highLevelBackgroundParent.s.alpha, hid(c.highLevelBackgroundParent), sb.settings.s.border, sb.island.s.view.s.layer.s.y], [on ? 0 : 1, on ? 0 : 1, on, !on, y]);
-    for (const host of [sb.curtain.s.view, ...sb.bars]) { const l = host.s.layer.s; assert.equal(!!l.own, on); assert.equal(l.subs.length, on ? 1 : 0);
-        if (on) { const p = l.subs[0].s; assert.equal(p.mode, "gainBorderRenderFill"); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
+    for (const host of [sb.curtain.s.view, ...sb.bars]) { const l = host.s.layer.s; assert.equal(!!l.own, look); assert.equal(l.subs.length, look ? 1 : 0);
+        if (look) { const p = l.subs[0].s; assert.equal(p.mode, "gainBorderRenderFill"); assert.deepEqual(p.bounds.map(x => x * 3), [0, 0, 1, 1]); for (const [i, size] of [0, 1].entries()) { const edge = (p.position[i] - p.bounds[2 + i] / 2) * 3; assert(Math.abs(edge - Math.round(edge)) < 1e-6, "on the pixel grid"); } } }
     for (const b of sb.bubbles) if (b.s.vc || !on) assert.deepEqual([!!b.s.keys.rotatingContentView.s.layer.s.filters, hid(b.s.keys.blobEnablingBlackFillView), hid(b.s.keys.contentBorderView)], [on, on, on]);
 }
 const clean = w => assert(!w.logs.some(l => /failed|NOT|^no /.test(l)), w.logs.join("\n"));
@@ -74,6 +74,7 @@ w.set({ glassiness: 100 }); assert.deepEqual(behind(w.sb), ["glass", 0]); w.set(
 w.set({ glass: false }); assert.deepEqual(behind(w.sb), ["tint", 0, 1.67]); assert.equal(behind(w.sb, 1), null); assert(w.show(1) <= 3); w.set({ opacity: 30, outline: false }); assert.deepEqual(behind(w.sb), ["tint", 0.3, 0]);
 w.show(null); assert.equal(behind(w.sb), "no tint"); w.show(1); w.show(1, 1); assert.deepEqual(behind(w.sb, 1), ["tint", 0.3, 0]); w.show(null, 1); w.set({ glass: true }); assert.deepEqual(behind(w.sb), ["glass", 1]);
 w.set({ below: true }); check(w.sb, true, 44); w.set({ away: true }); check(w.sb, true, -3000); w.set({ below: false, away: false }); check(w.sb, true);
+w.set({ look: false }); check(w.sb, true, 0, false); assert.deepEqual(behind(w.sb), ["glass", 1]); w.flip(false); check(w.sb, false); w.flip(true); check(w.sb, true, 0, false); w.set({ look: true }); check(w.sb, true);      // pill and back
 w.flip(false); check(w.sb, false); assert.equal(behind(w.sb), null); w.show(null); w.show(1); w.set({ size: 1 }); check(w.sb, false); assert.equal(behind(w.sb), null); w.flip(true); check(w.sb, true); assert.deepEqual(behind(w.sb), ["glass", 1]); clean(w);
 w.close(); check(w.sb, true); assert.equal(behind(w.sb), null);              // iOS closes jinsb: the "i" stays, the glass goes
 let again = start(w.sb); check(w.sb, true); assert.deepEqual(behind(w.sb), ["glass", 0.15]); clean(again); again.flip(false); check(w.sb, false);      // opened and injected again
