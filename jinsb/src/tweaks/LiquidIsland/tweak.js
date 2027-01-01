@@ -2,10 +2,11 @@
 //
 // Puts Apple's own Liquid Glass (UIGlassEffect) behind what the Dynamic Island shows. iOS keeps one container per
 // island or bubble and tells it which activity it shows, so the glass comes and goes with the activity, and a second
-// bubble gets its own. It sits in the view that iOS clips to the island's shape, and grows and shrinks with it.
+// bubble gets its own. It sits behind the island, grows and shrinks with it, and is a little bigger on every side: the
+// cameras are as high as the island, so they would cover the bright edge of glass that has the same size.
 // Made to go with i-shaped for Cyanide, which opens the gap between the cameras.
 
-const VERSION = "0.1.0", CONTAINER = "SBSystemApertureContainerView", TAG = 7118;
+const VERSION = "0.2.0", CONTAINER = "SBSystemApertureContainerView", TAG = 7118;
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 let on = true;
@@ -17,24 +18,25 @@ function effect() {
   if (dark) glass.setTintColor_(Color.colorWithWhite_alpha_(0, dark));
   return glass;
 }
-// The island is a pill until it is as high as the roundest corner that iOS gives it.
-function round(container, glass) {
+// The island is a pill until it is as high as the roundest corner that iOS gives it. The glass has the same shape.
+function fit(container, glass) {
+  const box = container.bounds(), more = Math.min(8, Math.max(0, Number(pref("size")) || 0));
+  glass.setFrame_([box[0] - more, box[1] - more, box[2] + 2 * more, box[3] + 2 * more]);
   const config = cls("UICornerConfiguration");
   if (!has(config, "capsuleConfigurationWithMaximumRadius:") || !has(glass, "setCornerConfiguration:")) return;
   const kind = cls(CONTAINER), sel = "_defaultCornerRadiusForBounds:inWindow:";
   const most = has(kind, sel) ? Number(kind.call(sel, [0, 0, 1000, 1000], container.window())) : 0;
-  glass.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_(most > 10 && most < 200 ? most : 44));
+  glass.setCornerConfiguration_(config.capsuleConfigurationWithMaximumRadius_((most > 10 && most < 200 ? most : 44) + more));
 }
 function make(container) {
-  const clip = container.valueForKey_("contentClippingView"), glass = cls("UIVisualEffectView").alloc().initWithEffect_(null);
+  const glass = cls("UIVisualEffectView").alloc().initWithEffect_(null);
   glass.setTag_(TAG);
   glass.setUserInteractionEnabled_(false);
   glass.setOverrideUserInterfaceStyle_(2);               // dark: the island's text and symbols are light
-  glass.setFrame_(clip.bounds());
   glass.setAutoresizingMask_(18);                        // width and height follow, also while iOS animates them
-  round(container, glass);
+  fit(container, glass);
   whenGone(glass, "removeFromSuperview", 0);
-  clip.insertSubview_atIndex_(glass, 0);
+  container.insertSubview_atIndex_(glass, 0);
   return glass;
 }
 
@@ -77,7 +79,8 @@ function dress(container, animated, again) {
     if (!full) return;
     black(container, true);
     glass = make(container);
-  } else if (!again && !!glass.effect() === full) return;
+  } else if (again) fit(container, glass);
+  else if (!!glass.effect() === full) return;
   const next = full ? effect() : null;
   // Only inside a hook does SpringBoard wait, so only there nothing else can slip into the animation.
   if (animated && has(View, "beginAnimations:context:")) {

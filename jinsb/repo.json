@@ -16,13 +16,13 @@
   {
    "id": "trustcache.liquidisland",
    "name": "Liquid Island",
-   "version": "0.1.0",
+   "version": "0.2.0",
    "author": "Trustcache",
    "description": "Apple's Liquid Glass behind everything the Dynamic Island shows. Made to go with i-shaped for Cyanide.",
    "section": "Dynamic Island",
    "only": "bar",
-   "file": "packages/trustcache.liquidisland-0.1.0.json",
-   "sha256": "a9684613b1361c6007070ba3b38de145971db04c1b0fdd69fe33194e1f262d7c",
+   "file": "packages/trustcache.liquidisland-0.2.0.json",
+   "sha256": "7fa924abee447f068b208a0474dac6456d5c15211b978918e3b3ff9aaf568248",
    "icon": "icons/trustcache.liquidisland.png"
   }
  ],
