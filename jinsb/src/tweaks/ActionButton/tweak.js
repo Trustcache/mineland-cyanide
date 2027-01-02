@@ -9,7 +9,7 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.6.0", BUTTON = "SBActionHardwareButton", COORD = "SBHardwareButtonCoordinator";
+const VERSION = "0.7.0", BUTTON = "SBActionHardwareButton", COORD = "SBHardwareButtonCoordinator";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -19,9 +19,24 @@ let on = true, told = false;
 let shotManager = null, torch = null;
 function screenshot() {
   const Data = cls("SBScreenshotManagerDataSource"), Mgr = cls("SBScreenshotManager");
-  if (!Data || !Mgr) return log("no screenshot manager here");
+  if (!Data || !Mgr) return log("screenshot: classes missing, Data =", String(!!Data), "Mgr =", String(!!Mgr));
   shotManager = Mgr.alloc().initWithDataSource_(Data.alloc().init());   // kept in shotManager so it lives long enough to save
+  if (!has(shotManager, "saveScreenshots")) return log("screenshot: no saveScreenshots method");
   shotManager.saveScreenshots();
+  log("screenshot: saved");
+}
+// Native silent toggle: read the current ringer state from SpringBoard's cache, flip it through AVSystemController. SpringBoard
+// observes that change and shows its own ringer HUD — the native Action-Button behaviour, not the Control Center toggle.
+function silent() {
+  const Cache = cls("SBAVSystemControllerCache"), cache = Cache && has(Cache, "sharedInstance") ? Cache.sharedInstance() : null;
+  if (!cache || !has(cache, "isRingerMuted")) return log("silent: can't read the ringer state on this iOS");
+  const muted = !!cache.isRingerMuted();
+  const AV = cls("AVSystemController"), av = AV && has(AV, "sharedAVSystemController") ? AV.sharedAVSystemController() : null;
+  if (av && has(av, "setSilentMode:untilTime:reason:clientType:")) {
+    av.setSilentMode_untilTime_reason_clientType_(!muted, 0, "Trustcache Action Button", 1);
+    return log("silent: toggled", muted ? "off" : "on");
+  }
+  log("silent: no setSilentMode API on this iOS");
 }
 function flashlight() {
   const Flash = cls("AVFlashlight");
@@ -44,6 +59,7 @@ function perform(action, value) {
   if (action === "Flashlight") return attempt("flashlight", flashlight);
   if (action === "App") return attempt("app", () => openApp(value));
   if (action === "Shortcut") return attempt("shortcut", () => runShortcut(value));
+  if (action === "Silent") return attempt("silent", silent);
   // "Nothing": nothing
 }
 
