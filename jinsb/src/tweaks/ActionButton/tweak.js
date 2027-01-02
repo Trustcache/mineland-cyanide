@@ -9,21 +9,26 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.7.0", BUTTON = "SBActionHardwareButton", COORD = "SBHardwareButtonCoordinator";
+const VERSION = "0.8.0", BUTTON = "SBActionHardwareButton", COORD = "SBHardwareButtonCoordinator";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
+function klass(names) { for (const n of names) { const c = cls(n); if (c) return [n, c]; } return [null, null]; }   // first class name that resolves
 let on = true, told = false;
 
 // ---- the actions ----
 let shotManager = null, torch = null;
+const SHOT_MGR = ["SBScreenshotManager", "SBSUIScreenshotManager", "SBMainScreenshotManager", "SBScreenshotController"];
+const SHOT_DS = ["SBScreenshotManagerDataSource", "SBMainDisplayScreenshotManagerDataSource"];
 function screenshot() {
-  const Data = cls("SBScreenshotManagerDataSource"), Mgr = cls("SBScreenshotManager");
-  if (!Data || !Mgr) return log("screenshot: classes missing, Data =", String(!!Data), "Mgr =", String(!!Mgr));
-  shotManager = Mgr.alloc().initWithDataSource_(Data.alloc().init());   // kept in shotManager so it lives long enough to save
-  if (!has(shotManager, "saveScreenshots")) return log("screenshot: no saveScreenshots method");
+  const [dn, Data] = klass(SHOT_DS), [mn, Mgr] = klass(SHOT_MGR);
+  if (!Data || !Mgr) return log("screenshot: not found on this iOS, dataSource =", String(dn), "manager =", String(mn));
+  if (!has(Mgr, "alloc")) return log("screenshot: no alloc on", mn);
+  const ds = has(Data, "alloc") ? Data.alloc().init() : null;
+  shotManager = has(Mgr.alloc(), "initWithDataSource:") ? Mgr.alloc().initWithDataSource_(ds) : Mgr.alloc().init();
+  if (!has(shotManager, "saveScreenshots")) return log("screenshot: no saveScreenshots on", mn);
   shotManager.saveScreenshots();
-  log("screenshot: saved");
+  log("screenshot: saved via", mn);
 }
 // Native silent toggle: read the current ringer state from SpringBoard's cache, flip it through AVSystemController. SpringBoard
 // observes that change and shows its own ringer HUD — the native Action-Button behaviour, not the Control Center toggle.
@@ -71,9 +76,11 @@ function items(array) {
   for (let i = 0; i < n && i < 12; i++) out.push(array.objectAtIndex_(i));
   return out;
 }
+const AV_CTX = ["AVOutputContext", "MPAVOutputContext", "MPCAVOutputContext", "MRAVOutputDeviceManager"];
 function airpods() {
-  const Context = cls("AVOutputContext");
-  if (!Context) { if (!told) { told = true; log("no AVOutputContext, so AirPods control is off"); } return null; }
+  const [cn, Context] = klass(AV_CTX);
+  if (!Context) { if (!told) { told = true; log("airpods: no output-context class found in SpringBoard (AV framework not loaded)"); } return null; }
+  log("airpods: using", cn);
   const name = d => { for (const k of ["name", "deviceName", "modelID"]) if (has(d, k)) { const v = d.call(k); if (v) return String(v); } return "device"; };
   for (const getter of ["sharedSystemAudioContext", "sharedAudioPresentationOutputContext"]) {
     if (!has(Context, getter)) { log("airpods:", getter, "missing"); continue; }
@@ -139,3 +146,6 @@ if (!owned) log("could NOT inhibit the stock action; set the Action Button to No
 
 onSwitch(value => { on = !!value; if (!on) { count = 0; token++; } });
 log("Action Button", VERSION, "on", device.model, device.system + ":", placed ? "watching the Action Button" : "could NOT watch the Action Button on this iOS");
+// one-time probe: which screenshot / audio-route classes actually exist here, so the names can be fixed if the defaults miss
+const PROBE = ["SBScreenshotManager", "SBScreenshotManagerDataSource", "SBSUIScreenshotManager", "SBMainScreenshotManager", "SBScreenshotController", "AVOutputContext", "MPAVOutputContext", "MPCAVOutputContext", "MRAVOutputDeviceManager", "AVSystemController", "SBAVSystemControllerCache"];
+after(2, () => log("classes present:", PROBE.filter(n => cls(n)).join(", ") || "none"));

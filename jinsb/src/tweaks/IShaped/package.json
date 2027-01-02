@@ -1,7 +1,7 @@
 {
   "id": "trustcache.liquidisland",
   "name": "i-shaped",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "author": "34306, Duy Tran Khanh, Trustcache",
   "section": "Dynamic Island",
   "only": "bar",
@@ -9,7 +9,7 @@
   "prefs": [
     {
       "key": "look",
-      "title": "i Look (Off: Black Pill)",
+      "title": "'i' look",
       "kind": "switch",
       "default": true
     },
@@ -39,7 +39,7 @@
     },
     {
       "key": "glassiness",
-      "title": "Glassiness (%)",
+      "title": "Dark Glass Tint",
       "kind": "slider",
       "default": 85,
       "min": 0,
@@ -81,38 +81,6 @@
       "title": "Dark Icons",
       "kind": "switch",
       "default": true
-    },
-    {
-      "kind": "note",
-      "title": "i Look: the cutouts show as an “i”. Off: the stock black pill."
-    },
-    {
-      "kind": "note",
-      "title": "Island Below Cameras: on puts the Dynamic Island below the cutouts; off keeps it around them."
-    },
-    {
-      "kind": "note",
-      "title": "Hide Island: music, timers and calls no longer show in the island."
-    },
-    {
-      "kind": "note",
-      "title": "3 Island Activities: shows up to 3 activities at once, like the iPhone 18 Pro Max, instead of 2. It starts with the next activity."
-    },
-    {
-      "kind": "note",
-      "title": "Glassiness: 100 is fully clear, 0 is black. Glass to Translucent blurs what is behind instead of refracting it."
-    },
-    {
-      "kind": "note",
-      "title": "Extra Size: makes the glass reach a little wider than the cutouts. Outline is drawn only when Liquid Glass is off."
-    },
-    {
-      "kind": "note",
-      "title": "Shadow Behind Content: a soft shadow so white icons stay readable on light wallpapers."
-    },
-    {
-      "kind": "note",
-      "title": "Dark Icons: turns the island's content dark so it stays readable on light wallpapers. It darkens album art too."
     }
   ]
 }
