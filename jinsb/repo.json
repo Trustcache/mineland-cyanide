@@ -22,12 +22,12 @@
   {
    "id": "trustcache.hapticboost",
    "name": "Haptic Boost",
-   "version": "0.7.0",
+   "version": "0.8.0",
    "author": "Trustcache",
    "description": "Makes SpringBoard's haptics as strong as the motor allows, for phones with a weak motor. Soft, medium and hard each have their own strength, all played on the strongest motor setting.",
    "section": "System",
-   "file": "packages/trustcache.hapticboost-0.7.0.json",
-   "sha256": "d9ace9f1c4f53559c9024d7565fcfb77f0aa31ae273e7d846c6c64c5da7ccbe5",
+   "file": "packages/trustcache.hapticboost-0.8.0.json",
+   "sha256": "5aea717229b7fc510221562b8d6475ba0f42235642d8d826e1f7b988ec87df4a",
    "icon": "icons/trustcache.hapticboost.png"
   },
   {
