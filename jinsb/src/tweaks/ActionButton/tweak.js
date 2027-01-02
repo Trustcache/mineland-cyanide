@@ -9,11 +9,12 @@
 // The single press is iOS's _performActionForEvent:2. We catch it, count presses for the time you set, and do our own
 // thing instead of iOS's. Nothing is stored; a respring undoes it.
 
-const VERSION = "0.8.0", BUTTON = "SBActionHardwareButton", COORD = "SBHardwareButtonCoordinator";
+const VERSION = "0.9.0", BUTTON = "SBActionHardwareButton", COORD = "SBHardwareButtonCoordinator";
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
 function klass(names) { for (const n of names) { const c = cls(n); if (c) return [n, c]; } return [null, null]; }   // first class name that resolves
+const said = new Set(); function once(msg) { if (!said.has(msg)) { said.add(msg); log(msg); } }   // log a line at most once
 let on = true, told = false;
 
 // ---- the actions ----
@@ -22,7 +23,7 @@ const SHOT_MGR = ["SBScreenshotManager", "SBSUIScreenshotManager", "SBMainScreen
 const SHOT_DS = ["SBScreenshotManagerDataSource", "SBMainDisplayScreenshotManagerDataSource"];
 function screenshot() {
   const [dn, Data] = klass(SHOT_DS), [mn, Mgr] = klass(SHOT_MGR);
-  if (!Data || !Mgr) return log("screenshot: not found on this iOS, dataSource =", String(dn), "manager =", String(mn));
+  if (!Data || !Mgr) return once("screenshot: SpringBoard has no screenshot class on this iOS — use a Shortcut that takes a screenshot instead");
   if (!has(Mgr, "alloc")) return log("screenshot: no alloc on", mn);
   const ds = has(Data, "alloc") ? Data.alloc().init() : null;
   shotManager = has(Mgr.alloc(), "initWithDataSource:") ? Mgr.alloc().initWithDataSource_(ds) : Mgr.alloc().init();
@@ -76,28 +77,24 @@ function items(array) {
   for (let i = 0; i < n && i < 12; i++) out.push(array.objectAtIndex_(i));
   return out;
 }
+// Every AV call is wrapped so a throw (AVOutputContext can't be messaged from SpringBoard on iOS 27) never escapes — it just
+// means "no switchable device", and we fall through to the set action. If it ever works, great; if not, a Shortcut can do it.
 const AV_CTX = ["AVOutputContext", "MPAVOutputContext", "MPCAVOutputContext", "MRAVOutputDeviceManager"];
 function airpods() {
-  const [cn, Context] = klass(AV_CTX);
-  if (!Context) { if (!told) { told = true; log("airpods: no output-context class found in SpringBoard (AV framework not loaded)"); } return null; }
-  log("airpods: using", cn);
-  const name = d => { for (const k of ["name", "deviceName", "modelID"]) if (has(d, k)) { const v = d.call(k); if (v) return String(v); } return "device"; };
+  const [, Context] = klass(AV_CTX);
+  if (!Context) { once("airpods: no output-context class here — use a Shortcut to switch ANC instead"); return null; }
   for (const getter of ["sharedSystemAudioContext", "sharedAudioPresentationOutputContext"]) {
-    if (!has(Context, getter)) { log("airpods:", getter, "missing"); continue; }
-    const context = Context.call(getter);
-    if (!context) { log("airpods:", getter, "gave no context"); continue; }
+    const context = attempt("airpods", () => has(Context, getter) ? Context.call(getter) : null);
+    if (!context) continue;
     const devices = [];
-    if (has(context, "outputDevice") && context.outputDevice()) devices.push(context.outputDevice());
-    if (has(context, "outputDevices")) for (const d of items(context.outputDevices())) devices.push(d);
-    log("airpods:", getter, "has", String(devices.length), "device(s)");
+    attempt("airpods", () => { if (has(context, "outputDevice") && context.outputDevice()) devices.push(context.outputDevice()); });
+    attempt("airpods", () => { if (has(context, "outputDevices")) for (const d of items(context.outputDevices())) devices.push(d); });
     for (const device of devices) {
-      const hasModes = has(device, "availableBluetoothListeningModes");
-      const modes = hasModes ? items(device.availableBluetoothListeningModes()) : [];
-      log("airpods: -", name(device), "modes:", hasModes ? (modes.map(m => String(m).replace(/.*ListeningMode/, "")).join(",") || "(none)") : "(no modes selector)");
+      const modes = attempt("airpods", () => has(device, "availableBluetoothListeningModes") ? items(device.availableBluetoothListeningModes()) : []) || [];
       if (modes.length) return device;
     }
   }
-  log("airpods: no connected device exposes listening modes (AirPods may need to be the active audio route)");
+  once("airpods: no switchable AirPods reachable from SpringBoard — use a Shortcut to switch ANC instead");
   return null;
 }
 function switchAirpods() {

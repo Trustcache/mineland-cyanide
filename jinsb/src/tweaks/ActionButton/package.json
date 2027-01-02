@@ -1,7 +1,7 @@
 {
   "id": "trustcache.actionbutton",
   "name": "Action Button",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "author": "Trustcache",
   "section": "System",
   "description": "Remaps the Action Button: one press, two presses, and a special case for AirPods. One press switches the AirPods between Noise Cancellation and Transparency when connected, otherwise it does the action you set. Replaces RealActionButton.",
@@ -69,7 +69,7 @@
     },
     {
       "kind": "note",
-      "title": "Hold does whatever iOS is set to do. For App enter the bundle ID (com.google.ios.youtube); for Shortcut its exact name. Remove RealActionButton so they don't clash."
+      "title": "Single press: Silent, Flashlight, App and Shortcut work directly. Screenshot and AirPods ANC can't be driven from here on iOS 27 — set the action to Shortcut and point it at a shortcut that takes a screenshot or sets Noise Control. Hold stays iOS's own action."
     }
   ]
 }
