@@ -1,0 +1,141 @@
+{
+ "id": "trustcache.hapticboost",
+ "name": "Haptic Boost",
+ "version": "0.9.0",
+ "author": "Trustcache",
+ "description": "Makes SpringBoard's haptics as strong as the motor allows, for phones with a weak motor. Soft, medium and hard each have their own strength, all played on the strongest motor setting.",
+ "section": "System",
+ "prefs": [
+  {
+   "key": "impactOn",
+   "title": "Impacts",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "impactLevel",
+   "title": "Impacts: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "selectionOn",
+   "title": "Selection & scrolling",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "selectionLevel",
+   "title": "Selection: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "keyboardOn",
+   "title": "Keyboard",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "keyboardLevel",
+   "title": "Keyboard: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "pressOn",
+   "title": "Presses & buttons",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "pressLevel",
+   "title": "Presses: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "edgeOn",
+   "title": "Edges & limits",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "edgeLevel",
+   "title": "Edges: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "alertOn",
+   "title": "Alerts (success/error)",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "alertLevel",
+   "title": "Alerts: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "ringerOn",
+   "title": "Silent switch",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "ringerLevel",
+   "title": "Silent switch: how strong",
+   "kind": "choice",
+   "options": [
+    "Strong",
+    "Medium",
+    "Small"
+   ],
+   "default": "Strong"
+  },
+  {
+   "key": "sample",
+   "title": "Play a sample when I change a setting",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "note",
+   "kind": "note",
+   "title": "Each part has its own switch and a Strong / Medium / Small level. A part switched off is left exactly as iOS plays it. Strong = full power and a stacked second pulse (the hardest hit); Medium and Small are single, softer taps. Alerts are off by default so success/error melodies survive. It only fires when iOS plays a haptic — no polling, no engine pre-warming — so it won’t drain battery while idle."
+  }
+ ],
+ "script": "// Haptic Boost for jinsb, iOS 27, by Trustcache.\n//\n// Strengthens SpringBoard's native haptics on a phone with a weak motor. Each kind of haptic (\"part\") has its own switch and\n// its own Strong / Medium / Small level, so you tune exactly which ones get boosted and how hard. A boosted tap plays on the\n// heavy (strongest) motor setting; Strong also stacks a second pulse a few ms later so it lands as one harder thud. A part\n// switched off is left exactly as iOS plays it.\n//\n// Parts: impact (taps/bumps), selection (pickers & scrolling), keyboard, press (buttons, long-press, toggles), edge (scroll\n// limits), alert (success/warning/error — off by default so the melodies survive), ringer (the silent switch).\n//\n// Battery: this only ever fires in response to a haptic iOS was already going to play. No polling, no timer loop, and it never\n// \"prepares\"/pre-warms the engine (the one thing that would drain battery). Extra pulses are a few ms of motor each, so nothing\n// happens while the phone is idle and boosting costs effectively nothing.\n\nconst VERSION = \"0.9.0\";\nconst HEAVY = 2;                              // UIImpactFeedbackStyle: strongest amplitude\nconst GAP = 0.05;                            // seconds between stacked pulses — close enough to feel like one bigger hit\nconst LEVEL = { strong: [1, 2], medium: [0.7, 1], small: [0.4, 1] };   // name -> [intensity 0..1, pulse count]\nconst has = (obj, sel) => !!obj && !!obj.call(\"respondsToSelector:\", sel);\n\nlet gen = null, ours = false;\nfunction pulse(amount) { ours = true; try { gen.call(\"impactOccurredWithIntensity:\", amount); } finally { ours = false; } }\n// A part's current setting: null if its switch is off (leave it to iOS), else [intensity, pulses] for its chosen level.\nfunction setting(part) {\n  if (!pref(part + \"On\")) return null;\n  const name = String(pref(part + \"Level\") || \"strong\").toLowerCase();\n  return LEVEL[/strong/.test(name) ? \"strong\" : /med/.test(name) ? \"medium\" : \"small\"];\n}\n// Play a part at its level: N heavy pulses at the set intensity. Returns false when the part is off, so the caller lets the\n// original native haptic play instead.\nfunction boost(part) {\n  const lvl = setting(part); if (!lvl || !gen) return false;\n  const [amount, pulses] = lvl;\n  pulse(amount);\n  for (let i = 1; i < pulses; i++) after(GAP * i, () => pulse(amount));\n  return true;\n}\n\n// ---- hooks ----\nlet on = true; const refused = [], placed = [], seen = new Map();\nfunction listen(name, sel, fn) { const ok = hook(name, sel, fn); (ok ? placed : refused).push(name + \" \" + sel); return ok; }\nfunction note(line) { const t = seen.get(line) || 0; if (t < 3 && seen.size < 60) { seen.set(line, t + 1); log(line); } }\nfunction untouched(orig, args = []) { const was = ours; ours = true; try { orig(...args); } finally { ours = was; } }\nconst free = () => ours || !on;              // our own pulses, and the off state, pass straight through\nfunction hit(part, orig) { note(\"tap: \" + part); if (!boost(part)) untouched(orig); }\n\nconst IMPACT = \"UIImpactFeedbackGenerator\";\nfor (const sel of [\"impactOccurred\", \"impactOccurredWithIntensity:\", \"impactOccurredAtLocation:\", \"impactOccurredWithIntensity:atLocation:\"])\n  listen(IMPACT, sel, (self, orig) => { if (free()) orig(); else hit(\"impact\", orig); });\nfor (const sel of [\"selectionChanged\", \"selectionChangedAtLocation:\"])\n  listen(\"UISelectionFeedbackGenerator\", sel, (self, orig) => { if (free()) orig(); else hit(\"selection\", orig); });\n\n// Silent-mode switch: iOS plays it as a private notification (1004 on, 1005 off); its own 3-/1-pulse pattern at the ringer level.\nconst RINGER = { 1004: [0, 0.1, 0.2], 1005: [0] };\nfunction ringer(type) {\n  const lvl = setting(\"ringer\"); if (!lvl || !gen) return false;\n  const amount = lvl[0]; note(\"silent mode \" + (type === 1004 ? \"on\" : \"off\"));\n  for (const at of RINGER[type]) if (at) after(at, () => pulse(amount)); else pulse(amount);\n  return true;\n}\nconst direct = listen(\"UINotificationFeedbackGenerator\", \"_privateNotificationOccurred:\", (self, orig, type) => {\n  if (free()) return orig();\n  if (RINGER[type]) { if (ringer(type)) return; return untouched(orig); }\n  note(\"alert \" + type); if (!boost(\"alert\")) untouched(orig);        // success/warning/error melodies, off by default\n});\nif (!direct) listen(\"SBRingerControl\", \"_playSoundForRingerMuted:\", (self, orig, muted) => { if (free() || !ringer(muted ? 1004 : 1005)) orig(); });\n\n// Everything else routes through one UIFeedbackGenerator method; classify it to a part and boost (or leave) accordingly.\nconst PARTS = [\n  [/Notification/, \"alert\"], [/Keyboard/, \"keyboard\"], [/Click|Button/, \"press\"], [/Edge/, \"edge\"],\n  [/Selection|Slider|Snapping|Modulation/, \"selection\"], [/Impact/, \"impact\"], [/./, \"impact\"],\n];\nfunction any(self, orig, feedback) {\n  if (free() || !feedback) return orig();\n  const name = (/[A-Za-z_]\\w*/.exec(String(self)) || [\"?\"])[0];\n  const part = PARTS.find(([re]) => re.test(name))[1];\n  hit(part, orig);\n}\nconst PLAY = [\"_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:\", \"_playFeedback:atLocation:\", \"_playFeedback:withMinimumIntervalPassed:since:atLocation:\"];\nconst central = PLAY.filter(sel => listen(\"UIFeedbackGenerator\", sel, any)).length;\n\n// ---- settings ----\nlet round = 0;\nfunction sample() {\n  if (!on || !gen || !pref(\"sample\")) return;\n  const mine = ++round;                      // only the last change counts while a slider moves\n  after(0.4, () => { if (mine === round && on) boost(\"impact\"); });\n}\nonPrefs(sample);\nonSwitch(value => { on = !!value; round++; sample(); });\n\nafter(1, () => {                             // after inject settles; creating the generator here, once, never pre-warms the motor\n  gen = cls(IMPACT).alloc().initWithStyle_(HEAVY);\n  log(\"Haptic Boost\", VERSION, \"ready on\", device.model, device.system + \",\", placed.length, \"hooks\" + (refused.length ? \", not on this iOS: \" + refused.join(\", \") : \"\"));\n  if (!central) log(\"note: the central feedback method wasn't found on this iOS; some system haptics may be unboosted\");\n  sample();\n});\n"
+}

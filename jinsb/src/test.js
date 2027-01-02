@@ -11,7 +11,7 @@ function world(prefs = {}, gone = []) {
     const values = { ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...prefs };
     const I = "impactOccurredWithIntensity:";
     const generator = style => { const id = `<UIImpactFeedbackGenerator: 0x${(++n).toString(16)}>`;
-        const native = (sel, ...a) => () => { /^impactOccurred(AtLocation:)?$/.test(sel) ? g.call(I, 1) : felt.push([+t.toFixed(3), style, +a[0].toFixed(3)]); };   // iOS's own methods call each other
+        const native = (sel, ...a) => () => { /^impactOccurred(AtLocation:)?$/.test(sel) ? g.call(I, 1) : felt.push([+t.toFixed(3), style, +a[0].toFixed(3)]); };
         const g = { toString: () => id, call: (sel, ...a) => {
             if (sel === "respondsToSelector:") return false;
             assert(/^impactOccurred/.test(sel), sel); const h = hooks["UIImpactFeedbackGenerator " + sel], o = native(sel, ...a); h ? h(g, (...b) => b.length ? native(sel, ...b)() : o(), ...a) : o(); },
@@ -29,33 +29,38 @@ function world(prefs = {}, gone = []) {
 }
 const start = (...a) => { const w = world(...a); w.wait(3); w.felt.length = 0; return w; };
 
-// the start plays one sample: two heavy pulses at full strength (punch 2, strength 100)
+// start plays one sample from the impact part: Strong -> two heavy pulses at full intensity
 let w = world(); w.wait(3); assert.deepEqual(w.felt.map(x => x.slice(1)), [[2, 1], [2, 1]]);
-// every impact becomes full-strength heavy, whatever the app asked for; two pulses by default
-w = start(); assert.deepEqual([w.impact(), w.impact(0.2), w.impact(9)], [[[2, 1], [2, 1]], [[2, 1], [2, 1]], [[2, 1], [2, 1]]]);
-// strength slider scales the intensity
-w = start({ strength: 60 }); assert.deepEqual(w.impact(), [[2, 0.6], [2, 0.6]]);
-// pulses-per-tap controls how many stack (the "double up")
-assert.equal(start({ punch: 1 }).impact().length, 1);
-assert.equal(start({ punch: 3 }).impact().length, 3);
-// 0 strength is silent, across every kind
-w = start({ strength: 0 }); assert.deepEqual([w.impact(), w.tick(), w.hidden("_UIClickFeedbackGenerator")], [[], [], []]);
-// selection/ticks are boosted too
-w = start(); assert.deepEqual(w.tick(), [[2, 1], [2, 1]]);
-// off -> the original passes through untouched
+// impact part: Strong = full + double, Medium = single 0.7, Small = single 0.4, whatever the app asked for
+w = start(); assert.deepEqual(w.impact(0.2), [[2, 1], [2, 1]]);
+assert.deepEqual(start({ impactLevel: "Medium" }).impact(), [[2, 0.7]]);
+assert.deepEqual(start({ impactLevel: "Small" }).impact(9), [[2, 0.4]]);
+// a part switched off leaves the original native haptic exactly as it was
+w = start({ impactOn: false }); assert.deepEqual(w.impact(0.3), [[0, 0.3]]);
+// each part has its own switch + level, independent of the others
+w = start({ selectionLevel: "Small" }); assert.deepEqual(w.tick(), [[2, 0.4]]);
+w = start({ selectionOn: false }); assert.deepEqual(w.tick(), [["apple", 1]]);
+// private generators map to their parts and follow that part's level
+w = start({ pressLevel: "Medium", keyboardLevel: "Small", edgeLevel: "Medium" });
+assert.deepEqual(w.hidden("_UIClickFeedbackGenerator"), [[2, 0.7]]);          // press
+assert.deepEqual(w.hidden("_UIKeyboardFeedbackGenerator"), [[2, 0.4]]);       // keyboard
+assert.deepEqual(w.hidden("_UIEdgeFeedbackGenerator"), [[2, 0.7]]);           // edge
+assert.deepEqual(w.hidden("_UIStatesFeedbackGenerator"), [[2, 1], [2, 1]]);   // unknown -> impact, Strong
+// turning a single part off only affects that part
+w = start({ pressOn: false }); assert.deepEqual(w.hidden("_UIClickFeedbackGenerator"), [["apple", 1]]); assert.deepEqual(w.impact(), [[2, 1], [2, 1]]);
+// alerts: off by default the melody survives; switched on it is boosted to its level
+assert.deepEqual(start().mode(1002), [["apple", 1]]);
+assert.deepEqual(start({ alertOn: true, alertLevel: "Medium" }).mode(1002), [[2, 0.7]]);
+// whole tweak off -> everything passes through untouched
 w = start(); w.flip(false); assert.deepEqual(w.impact(0.3), [[0, 0.3]]); assert.deepEqual(w.tick(), [["apple", 1]]); w.flip(true);
-// iOS's private generators are boosted; notification melodies are left alone
-w = start(); assert.deepEqual(["_UIClickFeedbackGenerator", "_UIStatesFeedbackGenerator", "_UIEdgeFeedbackGenerator"].map(n => w.hidden(n)), [[[2, 1], [2, 1]], [[2, 1], [2, 1]], [[2, 1], [2, 1]]]);
-assert.deepEqual(w.hidden("UINotificationFeedbackGenerator"), [["apple", 1]]);
-// moving a slider plays one sample, of the last position (two pulses, once)
+// moving a slider plays one sample of the last position (impact Strong -> two pulses, once)
 w = start(); w.change(); w.wait(0.1); w.change(); w.wait(3); assert.equal(w.felt.length, 2);
 // a missing method is reported, not fatal
 assert.match(start({}, ["impactOccurredAtLocation:"]).logs[0], /not on this iOS: .*AtLocation/);
-// central method missing -> noted, and the ringer fallback is used
 w = start({}, [PLAY, "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"]); assert(w.logs.some(l => /central feedback method/.test(l)));
-// Silent Mode: three pulses on, one off, at the ringer strength; other events left alone
-w = start({ ringer: 90 }); assert.deepEqual([w.mode(1004), w.mode(1005), w.mode(1002)], [[[2, 0.9], [2, 0.9], [2, 0.9]], [[2, 0.9]], [["apple", 1]]]);
-assert.deepEqual(start({ ringer: 0 }).mode(1004), []);
+// Silent Mode: three pulses on / one off at the ringer level; off leaves it
+w = start({ ringerLevel: "Medium" }); assert.deepEqual([w.mode(1004), w.mode(1005)], [[[2, 0.7], [2, 0.7], [2, 0.7]], [[2, 0.7]]]);
+assert.deepEqual(start({ ringerOn: false }).mode(1004), [["apple", 1]]);
 w = start({}, ["_privateNotificationOccurred:"]); assert.equal(w.take(() => w.hooks["SBRingerControl _playSoundForRingerMuted:"]({}, () => {}, true)).length, 3);
 assert(!w.logs.some(l => /failed/.test(l)), w.logs.join("\n"));
 console.log("haptic boost: all passed");

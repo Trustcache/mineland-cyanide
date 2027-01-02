@@ -1,33 +1,38 @@
 // Haptic Boost for jinsb, iOS 27, by Trustcache.
 //
-// Makes SpringBoard's native haptics as strong as the Taptic Engine allows, for a phone with a weak motor. Every impact,
-// selection and press is replaced with the heavy (strongest) setting at full intensity, and can stack two or three pulses a
-// few milliseconds apart so a weak motor feels like one harder thud. Notification melodies (success/warning/error) are left
-// alone so they still feel right.
+// Strengthens SpringBoard's native haptics on a phone with a weak motor. Each kind of haptic ("part") has its own switch and
+// its own Strong / Medium / Small level, so you tune exactly which ones get boosted and how hard. A boosted tap plays on the
+// heavy (strongest) motor setting; Strong also stacks a second pulse a few ms later so it lands as one harder thud. A part
+// switched off is left exactly as iOS plays it.
 //
-// Battery: this only ever fires in response to a haptic iOS was already going to play. There is NO polling, NO timer loop, and
-// it never "prepares"/pre-warms the engine (the one thing that actually drains battery). Each extra pulse is a few ms of motor,
-// so stacking costs effectively nothing and nothing at all happens while the phone is idle.
+// Parts: impact (taps/bumps), selection (pickers & scrolling), keyboard, press (buttons, long-press, toggles), edge (scroll
+// limits), alert (success/warning/error — off by default so the melodies survive), ringer (the silent switch).
+//
+// Battery: this only ever fires in response to a haptic iOS was already going to play. No polling, no timer loop, and it never
+// "prepares"/pre-warms the engine (the one thing that would drain battery). Extra pulses are a few ms of motor each, so nothing
+// happens while the phone is idle and boosting costs effectively nothing.
 
-const VERSION = "0.8.0";
-const HEAVY = 2;                              // UIImpactFeedbackStyle: strongest amplitude (3 soft, 4 rigid, 0/1 light/medium)
+const VERSION = "0.9.0";
+const HEAVY = 2;                              // UIImpactFeedbackStyle: strongest amplitude
 const GAP = 0.05;                            // seconds between stacked pulses — close enough to feel like one bigger hit
+const LEVEL = { strong: [1, 2], medium: [0.7, 1], small: [0.4, 1] };   // name -> [intensity 0..1, pulse count]
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
-const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
-const strength = () => clamp(pref("strength"), 0, 100) / 100;
-const punches = () => Math.round(clamp(pref("punch"), 1, 3));
 
 let gen = null, ours = false;
 function pulse(amount) { ours = true; try { gen.call("impactOccurredWithIntensity:", amount); } finally { ours = false; } }
-// The strongest tap we can make: N heavy pulses at the set strength. Whatever the app asked for (light/medium/heavy) becomes
-// full strength — the whole point is a weak motor hitting hard.
-function boost() {
-  if (!gen) return false;
-  const amount = strength();
-  if (!(amount > 0)) return true;            // 0 = silent
+// A part's current setting: null if its switch is off (leave it to iOS), else [intensity, pulses] for its chosen level.
+function setting(part) {
+  if (!pref(part + "On")) return null;
+  const name = String(pref(part + "Level") || "strong").toLowerCase();
+  return LEVEL[/strong/.test(name) ? "strong" : /med/.test(name) ? "medium" : "small"];
+}
+// Play a part at its level: N heavy pulses at the set intensity. Returns false when the part is off, so the caller lets the
+// original native haptic play instead.
+function boost(part) {
+  const lvl = setting(part); if (!lvl || !gen) return false;
+  const [amount, pulses] = lvl;
   pulse(amount);
-  const n = punches();
-  for (let i = 1; i < n; i++) after(GAP * i, () => pulse(amount));
+  for (let i = 1; i < pulses; i++) after(GAP * i, () => pulse(amount));
   return true;
 }
 
@@ -37,7 +42,7 @@ function listen(name, sel, fn) { const ok = hook(name, sel, fn); (ok ? placed : 
 function note(line) { const t = seen.get(line) || 0; if (t < 3 && seen.size < 60) { seen.set(line, t + 1); log(line); } }
 function untouched(orig, args = []) { const was = ours; ours = true; try { orig(...args); } finally { ours = was; } }
 const free = () => ours || !on;              // our own pulses, and the off state, pass straight through
-function hit(label, orig) { note("tap: " + label); if (!boost()) untouched(orig); }
+function hit(part, orig) { note("tap: " + part); if (!boost(part)) untouched(orig); }
 
 const IMPACT = "UIImpactFeedbackGenerator";
 for (const sel of ["impactOccurred", "impactOccurredWithIntensity:", "impactOccurredAtLocation:", "impactOccurredWithIntensity:atLocation:"])
@@ -45,28 +50,31 @@ for (const sel of ["impactOccurred", "impactOccurredWithIntensity:", "impactOccu
 for (const sel of ["selectionChanged", "selectionChangedAtLocation:"])
   listen("UISelectionFeedbackGenerator", sel, (self, orig) => { if (free()) orig(); else hit("selection", orig); });
 
-// Silent-mode switch: iOS plays it as a private notification (1004 on, 1005 off). Boost it too, if the ringer slider is up.
+// Silent-mode switch: iOS plays it as a private notification (1004 on, 1005 off); its own 3-/1-pulse pattern at the ringer level.
 const RINGER = { 1004: [0, 0.1, 0.2], 1005: [0] };
 function ringer(type) {
-  if (!gen) return false;
-  const amount = clamp(pref("ringer"), 0, 100) / 100; note("silent mode " + (type === 1004 ? "on" : "off"));
-  if (amount > 0) for (const at of RINGER[type]) if (at) after(at, () => pulse(amount)); else pulse(amount);
+  const lvl = setting("ringer"); if (!lvl || !gen) return false;
+  const amount = lvl[0]; note("silent mode " + (type === 1004 ? "on" : "off"));
+  for (const at of RINGER[type]) if (at) after(at, () => pulse(amount)); else pulse(amount);
   return true;
 }
 const direct = listen("UINotificationFeedbackGenerator", "_privateNotificationOccurred:", (self, orig, type) => {
   if (free()) return orig();
-  if (RINGER[type] && ringer(type)) return;
-  note("event " + type + ": left as it is"); untouched(orig);        // success/warning/error melodies stay as they are
+  if (RINGER[type]) { if (ringer(type)) return; return untouched(orig); }
+  note("alert " + type); if (!boost("alert")) untouched(orig);        // success/warning/error melodies, off by default
 });
 if (!direct) listen("SBRingerControl", "_playSoundForRingerMuted:", (self, orig, muted) => { if (free() || !ringer(muted ? 1004 : 1005)) orig(); });
 
-// Everything routes through one UIFeedbackGenerator method; boost all of it except the notification melodies.
-const LEAVE = /Notification/;
+// Everything else routes through one UIFeedbackGenerator method; classify it to a part and boost (or leave) accordingly.
+const PARTS = [
+  [/Notification/, "alert"], [/Keyboard/, "keyboard"], [/Click|Button/, "press"], [/Edge/, "edge"],
+  [/Selection|Slider|Snapping|Modulation/, "selection"], [/Impact/, "impact"], [/./, "impact"],
+];
 function any(self, orig, feedback) {
   if (free() || !feedback) return orig();
   const name = (/[A-Za-z_]\w*/.exec(String(self)) || ["?"])[0];
-  if (LEAVE.test(name)) { note(name + ": left as it is"); return untouched(orig); }
-  hit(name, orig);
+  const part = PARTS.find(([re]) => re.test(name))[1];
+  hit(part, orig);
 }
 const PLAY = ["_playFeedback:withMinimumIntervalPassed:since:prefersRegularPace:atLocation:", "_playFeedback:atLocation:", "_playFeedback:withMinimumIntervalPassed:since:atLocation:"];
 const central = PLAY.filter(sel => listen("UIFeedbackGenerator", sel, any)).length;
@@ -76,7 +84,7 @@ let round = 0;
 function sample() {
   if (!on || !gen || !pref("sample")) return;
   const mine = ++round;                      // only the last change counts while a slider moves
-  after(0.4, () => { if (mine === round && on) boost(); });
+  after(0.4, () => { if (mine === round && on) boost("impact"); });
 }
 onPrefs(sample);
 onSwitch(value => { on = !!value; round++; sample(); });
