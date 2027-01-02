@@ -136,6 +136,13 @@ w.flip(false); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [fal
 t = timer({ none: true }); w = start(phone()); w.show(t.c); w.wait(); assert.deepEqual([t.lead, t.root].map(has1), [false, true]); clean(w);
 // Low Power Mode / battery: the glyph-on-black sits in the trailing slot, so the icon views (leading, minimal and trailing) get cleared, not the whole element.
 const power = () => { const t = { lead: view(), mini: view(), tail: view(), root: view() }; t.p = obj("SBSystemApertureSceneElement", { clientIdentifier: () => "com.apple.springboard", elementIdentifier: () => "systemApertureElementIdentifierLowPowerMode", leadingView: () => t.lead, minimalView: () => t.mini, trailingView: () => t.tail }); t.c = obj("Controller", { elementViewProvider: () => t.p, view: () => t.root }); return t; };
+// Universal fix: a third-party app's Live Activity (non-Apple bundle id) gets the whole element cleared (black to clear), keeping its light/coloured content.
+const appAct = (client = "com.grabtaxi.passenger") => { const a = { root: view() }; a.p = obj("SBSystemApertureSceneElement", { clientIdentifier: () => client, elementIdentifier: () => "dynamic-island" }); a.c = obj("Controller", { elementViewProvider: () => a.p, view: () => a.root }); return a; };
+let app = appAct(); w = start(phone()); w.show(app.c); assert(has1(app.root)); assert.match(w.logs.join(), /grabtaxi.*\(app: black to clear\)/); clean(w);
+w.flip(false); assert(!has1(app.root)); w.flip(true); assert(has1(app.root)); clean(w);
+// an Apple element with no special match is left alone (not treated as a third-party app)
+let sys = appAct("com.apple.springboard.someUnknownThing"); w = start(phone()); w.show(sys.c); assert(!has1(sys.root)); clean(w);
+
 let pw = power(); w = start(phone()); w.show(pw.c); w.wait(); assert.deepEqual([pw.lead, pw.mini, pw.tail, pw.root].map(has1), [true, true, true, false]); assert.match(w.logs.join(), /LowPowerMode \(icon: black to clear\)/); clean(w);
 w.flip(false); assert.deepEqual([pw.lead, pw.mini, pw.tail, pw.root].map(has1), [false, false, false, false]); clean(w);
 // shadow and dark icons: both on by default, dark icons always apply (no background check)

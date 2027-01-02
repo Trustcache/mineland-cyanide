@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.12.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.13.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -215,10 +215,15 @@ function activity(controller) {
   const provider = has(controller, "elementViewProvider") ? controller.elementViewProvider() : null;
   const names = [];
   if (provider) names.push(kindOf(provider));
+  let client = "";
   for (const thing of [provider, has(provider, "element") ? provider.element() : null])
-    for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) names.push(String(thing.call(key)));
-  const name = [...new Set(names)].join(" ") || "something without a name", dark = BLACK.test(name);
-  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, dark ? "(black to clear)" : (CLOCK.test(name) || POWER.test(name)) ? "(icon: black to clear)" : ""); }
+    for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) { const v = String(thing.call(key)); names.push(v); if (key === "clientIdentifier" && v) client = v; }
+  const name = [...new Set(names)].join(" ") || "something without a name";
+  // Universal fix: any app's Live Activity (a real non-Apple bundle id) gets the black-to-clear filter. It only dissolves dark
+  // pixels and keeps light glyphs, text and colored bars, so every app is handled without naming it one by one.
+  const app = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/i.test(client) && !/^com\.apple\./i.test(client);
+  const dark = BLACK.test(name) || app;
+  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, app ? "(app: black to clear)" : dark ? "(black to clear)" : (CLOCK.test(name) || POWER.test(name)) ? "(icon: black to clear)" : ""); }
   if (LOCK.test(name)) {
     controller.view().layer().setFilters_(null);
     if (on) watchFace(controller.view());
