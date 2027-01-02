@@ -6,13 +6,9 @@ function start(o = {}) {
     const logs = [], world = { level: null, off: 0 }, timers = []; let flip, prefsCb = () => {};
     const drain = () => { let n = 0; while (timers.length && n++ < 100) timers.shift()(); };
     const obj = (name, m = {}) => new Proxy({}, { get: (t, k) => k === "raw" ? m : k === "call" ? (s, ...a) => { if (s === "respondsToSelector:") return a[0] in m; assert(s in m, `${name} ${s}`); return m[s](...a); } : typeof k !== "string" ? undefined : (...a) => { const s = k.replace(/_/g, (x, i) => i === 0 ? "_" : ":"); if (s === "respondsToSelector:") return a[0] in m; assert(s in m, `${name} ${s}`); return m[s](...a); } });
-    const B = o.beam || [0.2, 1.5];            // [min, max] the device reports; o.noBeam = no beam control at all
-    world.beam = o.noBeam ? 0 : B[0];
     const torch = obj("Torch", { init: () => torch, flashlightLevel: () => world.level ?? 0,
         "setFlashlightLevel:withError:": (l, e) => { if (l === 0) world.off++; world.level = l; return true; },
-        turnPowerOff: () => { world.off++; world.level = 0; },
-        beamWidth: () => world.beam,
-        "setBeamWidth:": w => { if (!o.noBeam && w >= B[0] && w <= B[1]) world.beam = w; } });
+        turnPowerOff: () => { world.off++; world.level = 0; } });
     const classes = { AVFlashlight: o.noFlash ? null : obj("c", { hasFlashlight: () => !o.noHW, alloc: () => torch }) };
     const env = { cls: n => n in classes ? classes[n] : null, log: (...a) => logs.push(a.join(" ")),
         pref: k => ({ ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...o.prefs })[k],
@@ -53,18 +49,5 @@ w = start({ prefs: { level: 0.1 } }); assert.equal(w.world.level, 0.001);    // 
 
 // no flashlight hardware -> no crash, nothing set
 w = start({ noHW: true }); assert.equal(w.world.level, null); assert(w.logs.some(l => /no flashlight/.test(l)));
-
-// beam focus: supported device, width 0% -> minimum (most focused)
-w = start({ prefs: { focus: true, width: 0 } }); assert.equal(w.world.level, 1); assert(Math.abs(w.world.beam - 0.2) < 1e-2);
-// width 100% -> maximum (widest)
-w = start({ prefs: { focus: true, width: 100 } }); assert(Math.abs(w.world.beam - 1.5) < 1e-2);
-// width 50% -> halfway across the discovered range
-w = start({ prefs: { focus: true, width: 50 } }); assert(Math.abs(w.world.beam - 0.85) < 1e-2);
-// a different device range still maps correctly
-w = start({ beam: [1, 3], prefs: { focus: true, width: 50 } }); assert(Math.abs(w.world.beam - 2) < 2e-2);
-// focus off -> beam left untouched at its minimum
-w = start({ prefs: { focus: false } }); assert.equal(w.world.beam, 0.2);
-// device without beam control -> logged as unsupported, no crash
-w = start({ noBeam: true, prefs: { focus: true, width: 50 } }); assert(w.logs.some(l => /not exposed/.test(l))); assert.equal(w.world.beam, 0);
 
 console.log("flash brightness: all passed");

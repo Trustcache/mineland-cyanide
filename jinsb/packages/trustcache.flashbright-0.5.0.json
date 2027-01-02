@@ -1,0 +1,28 @@
+{
+ "id": "trustcache.flashbright",
+ "name": "Flash Brightness",
+ "version": "0.5.0",
+ "prefs": [
+  {
+   "key": "keep",
+   "title": "Keep Flashlight On",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "level",
+   "title": "Brightness",
+   "kind": "slider",
+   "min": 0.1,
+   "max": 100,
+   "step": 0.1,
+   "default": 100
+  },
+  {
+   "key": "note",
+   "kind": "note",
+   "title": "Brightness turns the torch on at the set level whenever the tweak loads; drag it right down (0.1%) for the faintest glow — the torch has a hardware floor, so below a point it won't get any dimmer. Apps can take over the torch (Camera etc.); re-inject to restore."
+  }
+ ],
+ "script": "// Flash Brightness — set the torch to an exact brightness (0.1-100, with decimals) and, if you like, keep it on by default.\n// Uses AVFlashlight: setFlashlightLevel:withError: takes 0.0-1.0 (0 turns it off), so the percentage maps to level/100.\nconst VERSION = \"0.5.0\";\nconst clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));\nconst has = (obj, sel) => !!obj && !!obj.call(\"respondsToSelector:\", sel);\nfunction attempt(what, fn) { try { return fn(); } catch (e) { log(what, \"failed:\", e); return null; } }\nlet on = true, torch = null;\n\nfunction flash() {\n  const Flash = cls(\"AVFlashlight\");\n  if (!Flash || !Flash.call(\"hasFlashlight\")) return null;\n  if (!torch) torch = Flash.alloc().init();                 // kept in a module variable so the torch isn't released and snuffed\n  return torch;\n}\nfunction bright() { return clamp(Number(pref(\"level\")), 0.1, 100) / 100; }   // 0.001 .. 1.00 (0.1% lets the torch glow as faintly as the hardware allows)\nfunction setBright(level) {\n  const t = flash(); if (!t) return false;\n  return attempt(\"the flashlight\", () => t.setFlashlightLevel_withError_(level, 0)) !== false;\n}\nfunction lightOff() {\n  const t = flash(); if (!t) return;\n  attempt(\"off\", () => { if (has(t, \"turnPowerOff\")) t.turnPowerOff(); else t.setFlashlightLevel_withError_(0, 0); });\n}\n\n// AVFlashlight reaches the torch through an XPC link to mediaserverd that is set up asynchronously, so touching it during inject\n// (before the link is ready) can respring. Everything below is therefore deferred off the inject path and retried a couple of\n// times until the level sticks. \"keep\" still holds the torch on by default; it just comes on a moment after load.\nfunction drive() {\n  if (on && pref(\"keep\")) return setBright(bright());\n  lightOff(); return true;\n}\nlet pending = false;\nfunction apply() {\n  if (pending) return;\n  pending = true;\n  let tries = 0;\n  const go = () => { tries++; const done = attempt(\"the flashlight\", drive); if (done || tries >= 4) { pending = false; return; } after(1.2, go); };\n  after(1.2, go);               // let inject finish and the flashlight server connect before we touch the torch\n}\n\nonSwitch(value => { on = !!value; apply(); });\nonPrefs(apply);\napply();\nconst ready = !!(cls(\"AVFlashlight\") && cls(\"AVFlashlight\").call(\"hasFlashlight\"));\nlog(\"Flash Brightness\", VERSION, \"on\", device.model, device.system + \":\", ready ? (\"brightness \" + Math.round(bright() * 100) + \"%, keep \" + (pref(\"keep\") ? \"on\" : \"off\")) : \"no flashlight on this device\");\n"
+}
