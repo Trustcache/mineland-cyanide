@@ -3,7 +3,8 @@
 const fs = require("fs"), path = require("path"), assert = require("assert"), root = path.join(__dirname, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(root, JSON.parse(fs.readFileSync(path.join(root, "repo.json"), "utf8")).packages.find(p => p.id === "trustcache.flashbright").file)));
 function start(o = {}) {
-    const logs = [], world = { level: null, off: 0 }; let flip, prefsCb = () => {};
+    const logs = [], world = { level: null, off: 0 }, timers = []; let flip, prefsCb = () => {};
+    const drain = () => { let n = 0; while (timers.length && n++ < 100) timers.shift()(); };
     const obj = (name, m = {}) => new Proxy({}, { get: (t, k) => k === "raw" ? m : k === "call" ? (s, ...a) => { if (s === "respondsToSelector:") return a[0] in m; assert(s in m, `${name} ${s}`); return m[s](...a); } : typeof k !== "string" ? undefined : (...a) => { const s = k.replace(/_/g, (x, i) => i === 0 ? "_" : ":"); if (s === "respondsToSelector:") return a[0] in m; assert(s in m, `${name} ${s}`); return m[s](...a); } });
     const B = o.beam || [0.2, 1.5];            // [min, max] the device reports; o.noBeam = no beam control at all
     world.beam = o.noBeam ? 0 : B[0];
@@ -15,9 +16,10 @@ function start(o = {}) {
     const classes = { AVFlashlight: o.noFlash ? null : obj("c", { hasFlashlight: () => !o.noHW, alloc: () => torch }) };
     const env = { cls: n => n in classes ? classes[n] : null, log: (...a) => logs.push(a.join(" ")),
         pref: k => ({ ...Object.fromEntries(pkg.prefs.filter(p => p.key).map(p => [p.key, p.default])), ...o.prefs })[k],
-        onSwitch: f => { flip = f; }, onPrefs: f => { prefsCb = f; }, device: { model: "iPhone18,4", system: "27.0.1" } };
+        onSwitch: f => { flip = f; }, onPrefs: f => { prefsCb = f; }, after: (t, f) => timers.push(f), device: { model: "iPhone18,4", system: "27.0.1" } };
     new Function(...Object.keys(env), pkg.script)(...Object.values(env));
-    return { logs, world, flip: v => flip(v), change: p => { Object.assign(o.prefs = o.prefs || {}, p); prefsCb(); } };
+    drain();        // the tweak defers its torch work off the inject path; run those timers so load behavior settles
+    return { logs, world, flip: v => { flip(v); drain(); }, change: p => { Object.assign(o.prefs = o.prefs || {}, p); prefsCb(); drain(); } };
 }
 
 // keep on, full brightness by default -> torch at 1.0

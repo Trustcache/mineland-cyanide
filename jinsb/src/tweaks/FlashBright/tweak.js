@@ -3,7 +3,7 @@
 // Optional beam focus: the Pro phones' adjustable beam is setBeamWidth:, gated by a gestalt-derived support flag. That flag
 // and the min/max aren't exposed as methods, so we discover the range on-device — beamWidth() after init is the minimum,
 // and we probe upward for the maximum. If nothing above the minimum sticks, the device doesn't expose beam control.
-const VERSION = "0.3.0";
+const VERSION = "0.4.0";
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v) || lo));
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 function attempt(what, fn) { try { return fn(); } catch (e) { log(what, "failed:", e); return null; } }
@@ -47,11 +47,20 @@ function setFocus() {
   attempt("focus", () => t.setBeamWidth_(width));
 }
 
-// When on and "keep" is set, hold the torch at the chosen brightness (and focus, if enabled). Otherwise leave it off. Runs at
-// load (so it comes on by default after a respring) and again whenever any setting changes.
+// AVFlashlight reaches the torch through an XPC link to mediaserverd that is set up asynchronously, so touching it during inject
+// (before the link is ready) can respring. Everything below is therefore deferred off the inject path and retried a couple of
+// times until the level sticks. "keep" still holds the torch on by default; it just comes on a moment after load.
+function drive() {
+  if (on && pref("keep")) { if (setBright(bright())) { if (pref("focus")) setFocus(); return true; } return false; }
+  lightOff(); return true;
+}
+let pending = false;
 function apply() {
-  if (on && pref("keep")) { setBright(bright()); if (pref("focus")) setFocus(); }
-  else lightOff();
+  if (pending) return;
+  pending = true;
+  let tries = 0;
+  const go = () => { tries++; const done = attempt("the flashlight", drive); if (done || tries >= 4) { pending = false; return; } after(1.2, go); };
+  after(1.2, go);               // let inject finish and the flashlight server connect before we touch the torch
 }
 
 onSwitch(value => { on = !!value; apply(); });
