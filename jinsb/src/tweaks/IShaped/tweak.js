@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.13.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.14.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -219,10 +219,12 @@ function activity(controller) {
   for (const thing of [provider, has(provider, "element") ? provider.element() : null])
     for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) { const v = String(thing.call(key)); names.push(v); if (key === "clientIdentifier" && v) client = v; }
   const name = [...new Set(names)].join(" ") || "something without a name";
-  // Universal fix: any app's Live Activity (a real non-Apple bundle id) gets the black-to-clear filter. It only dissolves dark
-  // pixels and keeps light glyphs, text and colored bars, so every app is handled without naming it one by one.
-  const app = /^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/i.test(client) && !/^com\.apple\./i.test(client);
-  const dark = BLACK.test(name) || app;
+  // Universal fix: every app's Live Activity is drawn by WidgetKit's Chrono renderer (client com.apple.chrono.WidgetRenderer-
+  // Activities, element id "activity:<uuid>"), so we key on that rather than the app's own bundle id (which never reaches us).
+  // Clearing the icon regions keeps light glyphs, text and coloured bars while dropping the black backings behind them.
+  const app = /chrono\.WidgetRenderer-Activities/i.test(name) || /\bactivity:[0-9A-Fa-f]{8}/.test(name)
+    || (/^[a-z][a-z0-9-]*(\.[a-z0-9-]+)+$/i.test(client) && !/^com\.apple\./i.test(client));
+  const dark = BLACK.test(name);
   if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, app ? "(app: black to clear)" : dark ? "(black to clear)" : (CLOCK.test(name) || POWER.test(name)) ? "(icon: black to clear)" : ""); }
   if (LOCK.test(name)) {
     controller.view().layer().setFilters_(null);
@@ -231,6 +233,9 @@ function activity(controller) {
     controller.view().layer().setFilters_(null);
     if (on) watchRing(controller, provider); else ring(provider);
   } else if (POWER.test(name)) {                           // battery / charging / low power: yellow glyph on black, filter the icon (trailing included)
+    controller.view().layer().setFilters_(null);
+    if (on) watchRing(controller, provider, 1, POWER_KEYS); else ring(provider, 1, POWER_KEYS);
+  } else if (app) {                                         // any app's Live Activity: clear the black behind its icon regions (blue/colored bars stay)
     controller.view().layer().setFilters_(null);
     if (on) watchRing(controller, provider, 1, POWER_KEYS); else ring(provider, 1, POWER_KEYS);
   } else if (dark) controller.view().layer().setFilters_(filters(on));

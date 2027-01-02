@@ -136,12 +136,15 @@ w.flip(false); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [fal
 t = timer({ none: true }); w = start(phone()); w.show(t.c); w.wait(); assert.deepEqual([t.lead, t.root].map(has1), [false, true]); clean(w);
 // Low Power Mode / battery: the glyph-on-black sits in the trailing slot, so the icon views (leading, minimal and trailing) get cleared, not the whole element.
 const power = () => { const t = { lead: view(), mini: view(), tail: view(), root: view() }; t.p = obj("SBSystemApertureSceneElement", { clientIdentifier: () => "com.apple.springboard", elementIdentifier: () => "systemApertureElementIdentifierLowPowerMode", leadingView: () => t.lead, minimalView: () => t.mini, trailingView: () => t.tail }); t.c = obj("Controller", { elementViewProvider: () => t.p, view: () => t.root }); return t; };
-// Universal fix: a third-party app's Live Activity (non-Apple bundle id) gets the whole element cleared (black to clear), keeping its light/coloured content.
-const appAct = (client = "com.grabtaxi.passenger") => { const a = { root: view() }; a.p = obj("SBSystemApertureSceneElement", { clientIdentifier: () => client, elementIdentifier: () => "dynamic-island" }); a.c = obj("Controller", { elementViewProvider: () => a.p, view: () => a.root }); return a; };
-let app = appAct(); w = start(phone()); w.show(app.c); assert(has1(app.root)); assert.match(w.logs.join(), /grabtaxi.*\(app: black to clear\)/); clean(w);
-w.flip(false); assert(!has1(app.root)); w.flip(true); assert(has1(app.root)); clean(w);
-// an Apple element with no special match is left alone (not treated as a third-party app)
-let sys = appAct("com.apple.springboard.someUnknownThing"); w = start(phone()); w.show(sys.c); assert(!has1(sys.root)); clean(w);
+// Universal fix: every app's Live Activity is drawn by WidgetKit's Chrono renderer, so we key on that (the app's own bundle id never reaches us) and clear the black behind its icon regions, leaving coloured bars alone.
+const appAct = (o = {}) => { const a = { lead: view(), mini: view(), tail: view(), root: view() }; a.p = obj("SBSystemApertureSceneElement", { clientIdentifier: () => o.client || "com.apple.chrono.WidgetRenderer-Activities", elementIdentifier: () => o.id || "activity:5E45ADC4-F88E-4C0F-B400-D7202B2355F0:0x03000079814ffa80", leadingView: () => a.lead, minimalView: () => a.mini, trailingView: () => a.tail }); a.c = obj("Controller", { elementViewProvider: () => a.p, view: () => a.root }); return a; };
+// Grab-style activity via Chrono: icon regions cleared, centre (root) left for its coloured bar
+let app = appAct(); w = start(phone()); w.show(app.c); w.wait(); assert.deepEqual([app.lead, app.mini, app.tail].map(has1), [true, true, true]); assert.match(w.logs.join(), /WidgetRenderer-Activities.*\(app: black to clear\)/); clean(w);
+w.flip(false); assert.deepEqual([app.lead, app.mini, app.tail].map(has1), [false, false, false]); w.flip(true); w.wait(); assert(has1(app.lead)); clean(w);
+// also catches a plain non-Apple bundle id, if one ever reaches us
+app = appAct({ client: "com.grabtaxi.passenger", id: "dynamic-island" }); w = start(phone()); w.show(app.c); w.wait(); assert(has1(app.lead)); clean(w);
+// an unremarkable Apple element is still left alone
+let sys = appAct({ client: "com.apple.springboard.someThing", id: "systemApertureElementIdentifierUnknown" }); w = start(phone()); w.show(sys.c); w.wait(); assert.deepEqual([sys.lead, sys.mini, sys.tail].map(has1), [false, false, false]); clean(w);
 
 let pw = power(); w = start(phone()); w.show(pw.c); w.wait(); assert.deepEqual([pw.lead, pw.mini, pw.tail, pw.root].map(has1), [true, true, true, false]); assert.match(w.logs.join(), /LowPowerMode \(icon: black to clear\)/); clean(w);
 w.flip(false); assert.deepEqual([pw.lead, pw.mini, pw.tail, pw.root].map(has1), [false, false, false, false]); clean(w);
