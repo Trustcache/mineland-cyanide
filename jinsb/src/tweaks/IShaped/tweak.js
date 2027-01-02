@@ -7,7 +7,7 @@
 // What makes the "i" is set once and stays until a respring, also when iOS closes jinsb. What follows the island, the
 // glass or the tint, goes away by itself when jinsb does.
 
-const VERSION = "2.11.0", CONTAINER = "SBSystemApertureContainerView";
+const VERSION = "2.12.0", CONTAINER = "SBSystemApertureContainerView";
 const Glass = cls("UIGlassEffect"), Color = cls("UIColor"), View = cls("UIView"), Layer = cls("CAGainMapLayer");
 const has = (obj, sel) => !!obj && !!obj.call("respondsToSelector:", sel);
 const between = (value, lo, hi) => Math.min(hi, Math.max(lo, Number(value) || 0));
@@ -128,6 +128,8 @@ else log("no", SHADOW, "so everything in the island gets the colour filter");
 // opacity, so a soft edge of white text, or an empty pixel of a video, would count as white. The second part,
 // 3.5 * alpha - 3.5, takes that away again. On other activities it would only make the text worse.
 const BLACK = /MediaRemote|NowPlaying|apple\.Music|Flashlight/i, LOCK = /SBLock/, CLOCK = /ClockAngel/i;
+// Low Power Mode / charging / battery banners put their glyph on a black backing (like the timer ring) — filter just the icon.
+const POWER = /Battery|Charg|LowPower|PowerMode/i;
 const clearers = {};
 function filter(light = 1) {
   if (clearers[light] !== undefined) return clearers[light];
@@ -190,20 +192,21 @@ function watchFace(root) {
 }
 // The ring of a timer is a picture with a black background, the time beside it is not. So only the ring gets the filter,
 // beside the cameras and in a bubble of its own. Orange is bright enough for a weaker one, which leaves no dark edge.
-function ring(provider) {
+function ring(provider, light = 0.6, keys = ["leadingView", "minimalView"]) {
   let found = 0;
-  for (const key of ["leadingView", "minimalView"]) {
+  for (const key of keys) {
     const view = has(provider, key) ? provider.call(key) : null;
-    if (view) { view.layer().setFilters_(filters(on, 0.6)); found++; }
+    if (view) { view.layer().setFilters_(filters(on, light)); found++; }
   }
   return found;
 }
+const POWER_KEYS = ["leadingView", "minimalView", "trailingView"];   // the battery glyph can sit in the trailing slot too
 // iOS can make them a moment later, or make them again.
-function watchRing(controller, provider) {
-  let most = attempt("the timer", () => ring(provider)) || 0;
+function watchRing(controller, provider, light = 0.6, keys) {
+  let most = attempt("the icon", () => ring(provider, light, keys)) || 0;
   for (const time of [0.1, 0.4, 1, 2.5]) after(time, () => {
-    if (on) most = Math.max(most, attempt("the timer", () => ring(provider)) || 0);
-    if (on && time === 2.5 && !most) { log("the timer has no icon to filter"); attempt("the timer", () => controller.view().layer().setFilters_(filters(true))); }
+    if (on) most = Math.max(most, attempt("the icon", () => ring(provider, light, keys)) || 0);
+    if (on && time === 2.5 && !most) { log("clearing the whole element; it has no separate icon view"); attempt("the icon", () => controller.view().layer().setFilters_(filters(true, light))); }
   });
 }
 const known = [];
@@ -215,13 +218,16 @@ function activity(controller) {
   for (const thing of [provider, has(provider, "element") ? provider.element() : null])
     for (const key of ["clientIdentifier", "elementIdentifier"]) if (has(thing, key)) names.push(String(thing.call(key)));
   const name = [...new Set(names)].join(" ") || "something without a name", dark = BLACK.test(name);
-  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, dark ? "(black to clear)" : CLOCK.test(name) ? "(icon: black to clear)" : ""); }
+  if (known.length < 30 && !known.includes(name)) { known.push(name); log("shows", name, dark ? "(black to clear)" : (CLOCK.test(name) || POWER.test(name)) ? "(icon: black to clear)" : ""); }
   if (LOCK.test(name)) {
     controller.view().layer().setFilters_(null);
     if (on) watchFace(controller.view());
   } else if (CLOCK.test(name)) {
     controller.view().layer().setFilters_(null);
     if (on) watchRing(controller, provider); else ring(provider);
+  } else if (POWER.test(name)) {                           // battery / charging / low power: yellow glyph on black, filter the icon (trailing included)
+    controller.view().layer().setFilters_(null);
+    if (on) watchRing(controller, provider, 1, POWER_KEYS); else ring(provider, 1, POWER_KEYS);
   } else if (dark) controller.view().layer().setFilters_(filters(on));
 }
 function content(container) {

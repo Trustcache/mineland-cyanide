@@ -134,6 +134,10 @@ const has1 = v => !!v.s.layer.s.filters;
 let t = timer({ late: true }); w = start(phone()); w.show(t.c); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [true, false, false, false]); t.late = false; w.wait(); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [true, true, false, false]); assert.match(w.logs.join(), /Timer \(icon: black to clear\)/);
 w.flip(false); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [false, false, false, false]); w.flip(true); w.wait(); assert.deepEqual([t.lead, t.mini, t.tail, t.root].map(has1), [true, true, false, false]); clean(w);
 t = timer({ none: true }); w = start(phone()); w.show(t.c); w.wait(); assert.deepEqual([t.lead, t.root].map(has1), [false, true]); clean(w);
+// Low Power Mode / battery: the glyph-on-black sits in the trailing slot, so the icon views (leading, minimal and trailing) get cleared, not the whole element.
+const power = () => { const t = { lead: view(), mini: view(), tail: view(), root: view() }; t.p = obj("SBSystemApertureSceneElement", { clientIdentifier: () => "com.apple.springboard", elementIdentifier: () => "systemApertureElementIdentifierLowPowerMode", leadingView: () => t.lead, minimalView: () => t.mini, trailingView: () => t.tail }); t.c = obj("Controller", { elementViewProvider: () => t.p, view: () => t.root }); return t; };
+let pw = power(); w = start(phone()); w.show(pw.c); w.wait(); assert.deepEqual([pw.lead, pw.mini, pw.tail, pw.root].map(has1), [true, true, true, false]); assert.match(w.logs.join(), /LowPowerMode \(icon: black to clear\)/); clean(w);
+w.flip(false); assert.deepEqual([pw.lead, pw.mini, pw.tail, pw.root].map(has1), [false, false, false, false]); clean(w);
 // shadow and dark icons: both on by default, dark icons always apply (no background check)
 w = start(phone()); w.show(1); const rc = () => w.sb.bubbles[0].s.keys.rotatingContentView.s.layer.s;
 assert.deepEqual([rc().shadow, rc().shadowR, rc().masks], [0.55, 3.5, false]);                          // shadow on by default
